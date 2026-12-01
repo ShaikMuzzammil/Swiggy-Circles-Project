@@ -9,6 +9,7 @@ import { Countdown } from "@/components/Countdown";
 import { QuotePanel } from "@/components/QuotePanel";
 import { COUPONS, DROP_POINTS } from "@/lib/data";
 import { inr } from "@/lib/format";
+import { listSlots, PAYMENT_WINDOW_MIN } from "@/lib/slots";
 import type { PublicOrder } from "@/lib/types";
 
 const STEPS = ["Review", "Split", "Pay", "Done"] as const;
@@ -33,6 +34,9 @@ export default function CheckoutPage() {
   const [busy, setBusy] = useState(false);
   const [method, setMethod] = useState("gpay");
   const [order, setOrder] = useState<PublicOrder | null>(null);
+  const slots = useMemo(() => listSlots(), []);
+  const [slotId, setSlotId] = useState(slots[0]?.id ?? "now");
+  const slot = slots.find((s) => s.id === slotId) ?? slots[0];
 
   const details = lineDetails(lines, circle.members);
   const grouped = useMemo(() => {
@@ -88,7 +92,7 @@ export default function CheckoutPage() {
     setBusy(true);
     setError("");
     try {
-      const placed = await place(email, note);
+      const placed = await place(email, note, slot?.id);
       setOrder(placed);
       setStep(3);
     } catch (e) {
@@ -110,7 +114,7 @@ export default function CheckoutPage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="pill pill-brand">Checkout</span>
-            <Countdown targetISO={circle.window.cutoffISO} label="cut-off in" />
+            <Countdown targetISO={slot?.cutoffISO ?? circle.window.cutoffISO} label="window closes in" />
             <span className="pill">{quote.headcount} paying members</span>
           </div>
           <h1 className="mt-3 text-[30px] font-bold tracking-[-0.045em]">
@@ -204,13 +208,40 @@ export default function CheckoutPage() {
                     </select>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Batch slot</p>
+                    <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Payment window</p>
                     <div className="mt-1 rounded-xl border border-white/10 bg-white/4 px-3 py-2">
-                      <p className="text-[12px] font-semibold">
-                        {new Date(circle.window.arriveISO).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })} today
-                      </p>
-                      <p className="text-[9.5px] text-[var(--color-faint)]">next: {new Date(new Date(circle.window.arriveISO).getTime() + 86400000).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })} tomorrow</p>
+                      <p className="text-[12px] font-semibold">Share settles in {PAYMENT_WINDOW_MIN} min</p>
+                      <p className="text-[9.5px] text-[var(--color-faint)]">Unpaid shares release back to the circle</p>
                     </div>
+                  </div>
+                </div>
+
+                {/* time limit: pick a campus run */}
+                <div className="mt-4">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Delivery window</p>
+                    <span className="pill !py-0.5 !text-[9.5px]">cart locks 12 min before dispatch</span>
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    {slots.map((s) => {
+                      const on = s.id === slotId;
+                      const leftMin = Math.max(0, Math.round((new Date(s.cutoffISO).getTime() - Date.now()) / 60000));
+                      return (
+                        <button
+                          key={s.id}
+                          onClick={() => setSlotId(s.id)}
+                          className={`rounded-xl border p-3 text-left transition ${
+                            on ? "border-[var(--color-brand)]/60 bg-[var(--color-brand)]/10" : "border-white/8 bg-white/3 hover:border-white/20"
+                          }`}
+                        >
+                          <p className="text-[11px] font-semibold">{s.label}</p>
+                          <p className="tabular mt-0.5 text-[12.5px] font-bold text-white">{s.window}</p>
+                          <p className="mt-1 text-[9.5px] text-[var(--color-faint)]">
+                            {s.isNow ? `~${s.etaMins} min` : `${leftMin} min to lock`}
+                          </p>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

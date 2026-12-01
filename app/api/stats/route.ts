@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readDB } from "@/lib/db";
+import { dbReady, readDB } from "@/lib/db";
 import { publicOrder } from "@/lib/orders";
 import { DROP_POINTS, RESTAURANTS } from "@/lib/data";
 import { ensureSeedOrders } from "@/lib/seed";
@@ -12,6 +12,7 @@ export const runtime = "nodejs";
  * same durable store the student app writes to — no parallel mock dataset.
  */
 export async function GET() {
+  await dbReady();
   ensureSeedOrders();
   const db = readDB();
   const orders = db.orders.map((o) => publicOrder(o));

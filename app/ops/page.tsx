@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useLive } from "@/lib/useLive";
-import { LiveMap } from "@/components/LiveMap";
+import { MapLive } from "@/components/MapLive";
 import { STAGES } from "@/lib/orders";
 import { Progress, StatusPill } from "@/components/ui";
 import { clock, inr } from "@/lib/format";
@@ -89,7 +89,13 @@ export default function OpsPage() {
               <p className="text-[12px] font-semibold">Fleet view · Chennai corridor</p>
               <span className="pill !text-[9px]">{ops?.active ?? 0} active batches</span>
             </div>
-            <LiveMap order={selected} height={320} />
+            <MapLive
+              order={selected}
+              height={320}
+              riders={orders
+                .filter((o) => o.stage !== "READY" && !o.cancelledAt)
+                .map((o) => ({ id: o.id, name: o.rider.name, lat: o.riderLat, lng: o.riderLng, stage: o.stage }))}
+            />
           </div>
 
           {/* orders table */}

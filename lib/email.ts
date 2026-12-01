@@ -5,7 +5,14 @@
 // set, so the demo never blocks on credentials.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type EmailKind = "receipt" | "invite" | "pickup" | "nudge" | "ops";
+export type EmailKind =
+  | "receipt"
+  | "invite"
+  | "pickup"
+  | "nudge"
+  | "ops"
+  | "welcome"
+  | "paid";
 
 export interface SendResult {
   ok: boolean;
@@ -22,6 +29,16 @@ const KEY = process.env.RESEND_API_KEY || "";
 
 export function emailConfigured() {
   return Boolean(KEY);
+}
+
+export function emailProviderInfo() {
+  return {
+    provider: "resend" as const,
+    configured: Boolean(KEY),
+    from: FROM,
+    replyTo: process.env.EMAIL_REPLY_TO || null,
+    mode: KEY ? "live" : "simulated",
+  };
 }
 
 const BRAND = {
@@ -68,7 +85,8 @@ const templates: Record<EmailKind, (p: any) => { subject: string; html: string }
       "Your circle's run is locked 🔒",
       `Pickup code ${p.code}. Arriving at ${p.dropPoint} by ${p.arriveAt}.`,
       `<p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:${BRAND.soft}">
-        ${p.memberCount} people, ${p.itemCount} dishes, one kitchen run. Here is your share.
+        ${p.memberCount} people, ${p.itemCount} dishes, one kitchen run. Your window is
+        <b>${p.window ?? p.arriveAt}</b>. Settle your share by <b>${p.payBy ?? "10 minutes"}</b> or it releases back to the circle.
       </p>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${BRAND.line};border-radius:14px">
         <tr><td style="padding:16px 18px">
@@ -77,12 +95,15 @@ const templates: Record<EmailKind, (p: any) => { subject: string; html: string }
           <div style="font-size:13px;line-height:1.9">
             <div><b>${p.orderId}</b> · ${p.mode === "hub" ? "Hub pickup" : "Doorstep"}</div>
             <div>Drop point: ${p.dropPoint}</div>
-            <div>Arriving: <b>${p.arriveAt}</b></div>
+            <div>Arriving: <b>${p.arriveAt}</b> · ${p.slot ?? "Fastest run"}</div>
+            <div>Route: ${p.route ?? "one kitchen pass"}</div>
             <div>Your share: <b>${money(p.yourShare)}</b> of ${money(p.total)}</div>
+            <div>Pay by: <b>${p.payBy ?? "10 minutes"}</b> · UPI split</div>
             <div>Circle paid vs ordering alone: <b style="color:${BRAND.green}">saved ${money(p.saved)}</b></div>
           </div>
         </td></tr>
       </table>
+      ${Array.isArray(p.items) && p.items.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;font-size:12.5px">${p.items.map((i: any) => `<tr><td style="padding:6px 0;border-top:1px solid ${BRAND.line}">${i.qty} × ${i.name}<div style="color:${BRAND.soft};font-size:11px">for ${i.member}</div></td><td align="right" style="padding:6px 0;border-top:1px solid ${BRAND.line};white-space:nowrap">${money(i.price * i.qty)}</td></tr>`).join("")}</table>` : ""}
       <p style="margin:18px 0 0;font-size:13px;color:${BRAND.soft}">Show the code at the counter. The locker is not required — the counter host checks it off.</p>`
     ),
   }),
@@ -135,22 +156,50 @@ const templates: Record<EmailKind, (p: any) => { subject: string; html: string }
        <p style="margin:14px 0 0;font-size:13px"><b>${p.dropPoint}</b> · ${p.orders} orders · ${p.value}</p>`
     ),
   }),
+  welcome: (p) => ({
+    subject: `Welcome to Swiggy Circles, ${String(p.name || "student").split(" ")[0]}`,
+    html: shell(
+      "Your campus runs start now",
+      `Join code ${p.joinCode}. Daily run closes at ${p.cutoff}.`,
+      `<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:${BRAND.soft}">
+        You are on ${p.campus ?? "campus"}. Order with your floor, split the bill automatically, and pay one delivery fee instead of ${p.soloFee ?? 59}.
+      </p>
+      <div style="border:1px dashed ${BRAND.orange};border-radius:14px;padding:18px;text-align:center">
+        <div style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:${BRAND.soft}">Your circle join code</div>
+        <div style="font-size:28px;font-weight:800;letter-spacing:4px;margin-top:6px">${p.joinCode}</div>
+      </div>
+      <p style="margin:16px 0 0;font-size:13px;color:${BRAND.soft}">Next run closes at <b>${p.cutoff}</b>. Add dishes before then and the whole floor ships together.</p>`
+    ),
+  }),
+  paid: (p) => ({
+    subject: `Payment received · ${money(p.amount)} · ${p.orderId}`,
+    html: shell(
+      "Your share is settled",
+      `${money(p.amount)} received for ${p.orderId}. ${p.remaining ?? 0} shares still open.`,
+      `<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:${BRAND.soft}">
+        Thanks, ${p.name ?? "there"}. Your share of the ${p.memberCount ?? ""}-person batch is confirmed.
+      </p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${BRAND.line};border-radius:14px">
+        <tr><td style="padding:16px 18px;font-size:13px;line-height:1.9">
+          <div>Order: <b>${p.orderId}</b></div>
+          <div>Amount paid: <b style="color:${BRAND.green}">${money(p.amount)}</b></div>
+          <div>Pickup code: <b style="letter-spacing:3px">${p.code}</b></div>
+          <div>Window: <b>${p.window ?? "next campus run"}</b></div>
+          <div>Counter: ${p.dropPoint ?? "campus counter"}</div>
+        </td></tr>
+      </table>
+      <p style="margin:16px 0 0;font-size:13px;color:${BRAND.soft}">This receipt is your proof of payment. Nothing else is due.</p>`
+    ),
+  }),
 };
 
 export function renderEmail(kind: EmailKind, payload: any) {
   return templates[kind](payload);
 }
 
-export async function sendEmail(
-  kind: EmailKind,
-  to: string,
-  payload: any
-): Promise<SendResult> {
-  const { subject, html } = renderEmail(kind, payload);
-  const result = await deliver(subject, html, to);
-  // Every email lands in the in-app mailbox too: with a key it is a real send,
-  // without one it is a rendered preview the judge can open. Same template.
+async function recordMail(to: string, subject: string, html: string, kind: string, result: SendResult, orderId?: string) {
   try {
+    // Imported lazily so this module stays usable outside a request (scripts).
     const { writeDB } = await import("./db");
     writeDB((db) => {
       db.mail.unshift({
@@ -163,13 +212,32 @@ export async function sendEmail(
         ok: result.ok,
         error: result.error,
         createdAt: new Date().toISOString(),
-        orderId: payload?.orderId,
+        orderId,
       });
-      db.mail = db.mail.slice(0, 60);
+      db.mail = db.mail.slice(0, 120);
     });
   } catch {
-    /* mailbox is best-effort */
+    /* outbox is best-effort */
   }
+}
+
+/** Re-send a stored email verbatim (admin outbox). */
+export async function sendRaw(to: string, subject: string, html: string, kind = "resend") {
+  const result = await deliver(subject, html, to);
+  await recordMail(to, subject, html, kind, result);
+  return result;
+}
+
+export async function sendEmail(
+  kind: EmailKind,
+  to: string,
+  payload: any
+): Promise<SendResult> {
+  const { subject, html } = renderEmail(kind, payload);
+  const result = await deliver(subject, html, to);
+  // Every email lands in the in-app mailbox too: with a key it is a real send,
+  // without one it is a rendered preview the judge can open. Same template.
+  await recordMail(to, subject, html, kind, result, payload?.orderId);
   return result;
 }
 
@@ -184,7 +252,13 @@ async function deliver(subject: string, html: string, to: string): Promise<SendR
         authorization: `Bearer ${KEY}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({ from: FROM, to: [to], subject, html }),
+      body: JSON.stringify({
+        from: FROM,
+        to: [to],
+        subject,
+        html,
+        ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}),
+      }),
       signal: AbortSignal.timeout(10000),
     });
     const json: any = await res.json().catch(() => ({}));

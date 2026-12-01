@@ -292,8 +292,8 @@ def slide_solution(prs):
 
     text(s, M, 0.95, 7.7, 1.55, "One kitchen run instead of\nthirty rider trips.", 32, WHITE, SERIF, line=1.0)
     text(s, M, 2.28, 7.35, 0.62,
-         "A persistent group cart, a fee ladder that unlocks with the circle, and a scheduled\n"
-         "batch on Swiggy's existing kitchens, riders and MCP surface. No new fleet, no new capex.",
+         "A persistent group cart, a fee ladder that unlocks with the circle, and one scheduled\n"
+         "batch in a 20-minute window on Swiggy's existing kitchens, riders and MCP surface.",
          9.6, SOFT, SANS, line=1.35)
 
     photo_cover(s, os.path.join(FOOD, "hero-spread.jpg"), 8.55, 0.95, 4.16, 2.34)
@@ -304,7 +304,7 @@ def slide_solution(prs):
         ("01", "CIRCLE", "A persistent group per floor or class, with an invite code, a join QR and a streak.", "JOIN CODE · STREAK · 1 TAP", ORANGE),
         ("02", "SHARED CART", "Everyone adds their own food to one cart. The fee falls as the circle grows.", "72 DISHES · 12 KITCHENS", AMBER),
         ("03", "UPI SPLIT", "Each member authorises their exact share before dispatch. Nobody fronts the bill.", "5 SHARES · SETTLED PRE-DISPATCH", MINT),
-        ("04", "BATCH RUN", "One kitchen pass, one rider, one staffed campus counter. Zero new infrastructure.", "1 RIDER · 1 COUNTER · 0 CAPEX", VIOLET),
+        ("04", "BATCH RUN", "One kitchen pass in a chosen window, one rider, one staffed counter. The cart locks 12 minutes before dispatch.", "20-MIN WINDOW · 1 RIDER · 0 CAPEX", VIOLET),
     ]
     x = M
     for num, title, desc, meta, col in cards:
@@ -356,7 +356,7 @@ def slide_solution(prs):
              "adds their own food. Third, the fee ladder: ₹59 solo, ₹32 once two members and four dishes are in, ₹9 "
              "when eight dishes and a five-day streak unlock the floor. Fourth, a scheduled batch — one kitchen pass, "
              "one rider, one staffed counter — which is what makes ₹9 honest rather than subsidised. The batch engine "
-             "is the economics; the ladder is the interface. And the whole thing sits on Swiggy's existing MCP "
+             "is the economics; the ladder is the interface; the delivery window is the promise. And it all sits on Swiggy's existing MCP "
              "surface: the agent reads carts, searches kitchens, places the order and tracks it. No new fleet, no new "
              "kitchens, no capex — a new unit of ordering.")
 
@@ -373,8 +373,8 @@ def slide_journey(prs):
 
     shots = [
         ("01", "MENU", os.path.join(SHOTS, "restaurant.png"), "72 dishes · veg filters · per-item limits"),
-        ("02", "SPLIT CHECKOUT", os.path.join(SHOTS, "checkout.png"), "review, split, pay in one flow"),
-        ("03", "LIVE TRACK", os.path.join(SHOTS, "track.png"), "SSE stage machine · rider on the map"),
+        ("02", "WINDOW + SPLIT", os.path.join(SHOTS, "checkout-slots.png"), "pick a campus run · cart locks −12 min"),
+        ("03", "LIVE MAP", os.path.join(SHOTS, "track-map.png"), "real tiles · rider position · pay timer"),
     ]
     x = M
     for num, label, path, caption in shots:
@@ -395,7 +395,7 @@ def slide_journey(prs):
         text(s, x - 0.04, 6.3, 0.52, 0.2, amt, 8, WHITE, SANS, True, PP_ALIGN.CENTER)
         text(s, x - 0.04, 6.48, 0.52, 0.18, status, 6.2, MINT if status == "paid" else ROSE, SANS, True, PP_ALIGN.CENTER)
         x += 1.36
-    text(s, M + 0.18, 6.7, 6.9, 0.18, "₹578 collected of ₹716 · settles before the kitchen is locked · fee split by headcount",
+    text(s, M + 0.18, 6.7, 6.9, 0.18, "₹578 of ₹716 pre-authorised · 10-minute pay window · fee split by headcount",
          6.8, FAINT, SANS)
 
     # receipt
@@ -413,7 +413,7 @@ def slide_journey(prs):
              "pay — with each member authorising their own UPI share before dispatch. Then tracking: one rider, one "
              "batch, eight server-owned stages streamed over SSE to every phone in the circle. If you keep two tabs "
              "open, the tracker and the ops wall move together. The pickup code at the end is the only thing they need "
-             "to show at the counter.")
+             "to show at the counter. Behind it, the admin console shows ops every order, the payment ledger, the mail outbox and the delivery windows — the same rows the student sees.")
 
 
 # ─── slide 4 · business impact ──────────────────────────────────────────────

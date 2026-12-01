@@ -153,9 +153,10 @@ export interface Payment {
   memberId: string;
   name: string;
   amount: number;
-  status: "paid" | "pending";
+  status: "paid" | "pending" | "expired";
   vpa: string;
   paidAt?: string;
+  expiredAt?: string;
 }
 
 export interface StoredOrder {
@@ -181,6 +182,20 @@ export interface StoredOrder {
   emailStatus: { ok: boolean; simulated: boolean; to: string; error?: string };
   mcp: { mode: string; orderId: string; tools: string[] };
   note?: string;
+  /** Delivery window picked at checkout. */
+  slotId?: string;
+  slotLabel?: string;
+  slotWindow?: string;
+  /** Scheduled dispatch time; the state machine starts here, not at checkout. */
+  dispatchISO?: string;
+  /** UPI shares must settle by this instant or they expire. */
+  payByISO?: string;
+  paymentMailSent?: boolean;
+  pickupMailSent?: boolean;
+  stageMailChecked?: boolean;
+  cancelledAt?: string;
+  /** Ops can push an order forward from the admin console. */
+  manualStage?: OrderStage;
 }
 
 export interface MailRecord {
@@ -206,5 +221,9 @@ export interface PublicOrder extends StoredOrder {
   riderLng: number;
   collected: number;
   settled: number;
+  /** Seconds left for members to settle their shares (0 once expired/locked). */
+  paySecondsLeft: number;
+  pendingAmount: number;
+  expiredAmount: number;
   events: { at: string; stage: OrderStage; title: string; detail: string }[];
 }

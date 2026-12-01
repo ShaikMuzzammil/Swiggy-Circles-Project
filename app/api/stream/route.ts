@@ -1,15 +1,19 @@
 import { getSessionUser } from "@/lib/auth";
-import { readDB } from "@/lib/db";
-import { publicOrder, opsSnapshot } from "@/lib/orders";
+import { dbReady, readDB, writeDB } from "@/lib/db";
+import { sendEmail } from "@/lib/email";
+import { publicOrder, opsSnapshot, sweepPayments } from "@/lib/orders";
 import { ensureSeedOrders } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 // Server-Sent Events: one connection, a snapshot every second. The state
-// machine lives on the server (derived from each order's createdAt), so every
-// tab — student, friend, ops console — renders the same stage at the same time.
+// machine lives on the server (derived from each order's dispatch time), so
+// every tab — student, friend, ops console — renders the same stage at the same
+// time. The stream is also where time-based side effects run: unpaid shares
+// expire, and the "food is ready" email fires exactly once.
 export async function GET(req: Request) {
+  await dbReady();
   ensureSeedOrders();
   const url = new URL(req.url);
   const scope = url.searchParams.get("scope") ?? "all";
@@ -18,12 +22,42 @@ export async function GET(req: Request) {
 
   let timer: ReturnType<typeof setInterval> | null = null;
   let closed = false;
+  let ticking = false;
 
   const stream = new ReadableStream({
     start(controller) {
-      const send = () => {
-        if (closed) return;
+      const send = async () => {
+        if (closed || ticking) return;
+        ticking = true;
         try {
+          // Time-based side effects, at most one sweep per tick.
+          const snapshot = readDB();
+          let expiredSomething = false;
+          for (const o of snapshot.orders) expiredSomething = sweepPayments(o) || expiredSomething;
+          if (expiredSomething) writeDB((d) => { for (const o of d.orders) sweepPayments(o); });
+
+          const toMail: { id: string; email: string; code: string; dropPoint: string }[] = [];
+          for (const o of snapshot.orders) {
+            const elapsed = (Date.now() - new Date(o.dispatchISO || o.createdAt).getTime()) / 1000;
+            if (elapsed >= 245 && !o.pickupMailSent) {
+              toMail.push({ id: o.id, email: o.email, code: o.code, dropPoint: o.dropPointName });
+            }
+          }
+          for (const m of toMail.slice(0, 3)) {
+            const sent = await sendEmail("pickup", m.email, {
+              code: m.code,
+              dropPoint: m.dropPoint,
+              temp: 66,
+              walkMins: 3,
+            });
+            if (sent.ok || sent.simulated) {
+              writeDB((d) => {
+                const o = d.orders.find((x) => x.id === m.id);
+                if (o) o.pickupMailSent = true;
+              });
+            }
+          }
+
           const db = readDB();
           const orders = db.orders
             .slice()
@@ -35,11 +69,14 @@ export async function GET(req: Request) {
             orders,
             ops: opsSnapshot(orders),
             user,
+            expiredSomething,
             at: new Date().toISOString(),
           };
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
         } catch {
           cleanup();
+        } finally {
+          ticking = false;
         }
       };
       const cleanup = () => {
@@ -52,8 +89,8 @@ export async function GET(req: Request) {
           /* already closed */
         }
       };
-      send();
-      timer = setInterval(send, 1200);
+      void send();
+      timer = setInterval(() => void send(), 1200);
       req.signal.addEventListener("abort", cleanup);
     },
     cancel() {

@@ -30,7 +30,7 @@ interface Ctx {
   setCoupon: (c: string | null) => void;
   setDropPoint: (d: string) => void;
   setStreak: (n: number) => void;
-  place: (email: string, note?: string) => Promise<PublicOrder>;
+  place: (email: string, note?: string, slotId?: string) => Promise<PublicOrder>;
   reset: () => void;
 }
 
@@ -167,13 +167,14 @@ export function CircleProvider({ children }: { children: React.ReactNode }) {
   const quote = useMemo(() => buildQuote(lines, circle, mode, tip, coupon), [lines, circle, mode, tip, coupon]);
 
   const place = useCallback(
-    async (email: string, note?: string) => {
+    async (email: string, note?: string, slotId?: string) => {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           email,
           note,
+          slotId,
           mode,
           coupon,
           tipPerMember: tip,

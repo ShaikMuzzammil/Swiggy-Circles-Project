@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { LiveMap } from "@/components/LiveMap";
+import { MapLive } from "@/components/MapLive";
+import { Countdown } from "@/components/Countdown";
 import { useLive } from "@/lib/useLive";
 import { STAGES } from "@/lib/orders";
 import { Avatar, Progress, StatusPill } from "@/components/ui";
@@ -121,7 +122,37 @@ export default function TrackPage() {
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[1.35fr_0.65fr]">
         <div className="space-y-4">
-          <LiveMap order={order} height={400} />
+          <MapLive order={order} height={400} />
+
+          {/* live rider location + time windows */}
+          <div className="panel grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
+            <div>
+              <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Rider now</p>
+              <p className="mt-0.5 text-[12px] font-semibold">{order.rider.name}</p>
+              <p className="mono text-[9.5px] text-[var(--color-soft)]">
+                {order.riderLat.toFixed(5)}, {order.riderLng.toFixed(5)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Delivery window</p>
+              <p className="mt-0.5 text-[12px] font-semibold">{order.slotWindow ?? "Fastest run"}</p>
+              <p className="text-[9.5px] text-[var(--color-soft)]">{order.slotLabel ?? "live batch"}</p>
+            </div>
+            <div>
+              <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Pay window</p>
+              {order.payByISO ? (
+                <Countdown targetISO={order.payByISO} label="" size="sm" />
+              ) : (
+                <p className="mt-0.5 text-[12px] font-semibold">settled</p>
+              )}
+              <p className="text-[9.5px] text-[var(--color-soft)]">{inr(order.pendingAmount)} still pending</p>
+            </div>
+            <div>
+              <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Counter</p>
+              <p className="mt-0.5 text-[12px] font-semibold">{order.dropPointName.split("—")[0]}</p>
+              <p className="text-[9.5px] text-[var(--color-soft)]">code {order.code}</p>
+            </div>
+          </div>
 
           {/* stage rail */}
           <div className="panel overflow-hidden">

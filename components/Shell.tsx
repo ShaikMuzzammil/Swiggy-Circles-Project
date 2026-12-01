@@ -7,17 +7,23 @@ import { useCircle } from "@/lib/store";
 import { useLive } from "@/lib/useLive";
 import { inr } from "@/lib/format";
 
+// Four things a student actually does. Everything else lives under "More" so
+// the header stays quiet — the product should feel small even though it is big.
 const NAV = [
   { href: "/store", label: "Order food" },
-  { href: "/search", label: "Search" },
-  { href: "/circle", label: "Circle" },
   { href: "/track", label: "Live track" },
+  { href: "/circle", label: "Circle" },
   { href: "/account", label: "My account" },
-  { href: "/dashboard", label: "Circle insights" },
-  { href: "/ops", label: "Ops wall" },
-  { href: "/admin", label: "Admin" },
-  { href: "/impact", label: "Impact" },
-  { href: "/mailbox", label: "Mailbox" },
+];
+
+const MORE = [
+  { href: "/search", label: "Search", hint: "dishes, kitchens, screens" },
+  { href: "/dashboard", label: "Circle insights", hint: "streak, savings, habits" },
+  { href: "/ops", label: "Ops wall", hint: "live kitchens + fleet" },
+  { href: "/admin", label: "Admin console", hint: "orders, mail, settings" },
+  { href: "/impact", label: "Business model", hint: "the numbers" },
+  { href: "/mailbox", label: "Email outbox", hint: "every receipt" },
+  { href: "/docs", label: "Docs", hint: "how it works" },
 ];
 
 const SWATCHES = [
@@ -46,6 +52,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState("");
+  const [more, setMore] = useState(false);
   const [hits, setHits] = useState<{ type: string; id: string; title: string; subtitle: string; image: string; href: string }[]>([]);
   const [user, setUser] = useState<{ name: string; streakDays: number } | null>(null);
   const isLanding = pathname === "/";
@@ -112,12 +119,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
               Swiggy <span className="text-[var(--color-brand)]">Circles</span>
             </span>
             <span className="ml-1 hidden rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[9.5px] font-medium text-[var(--color-soft)] sm:inline">
-              v2
+              v3
             </span>
           </Link>
 
           <nav className="ml-3 hidden items-center gap-0.5 xl:flex">
-            {NAV.slice(0, 5).map((l) => {
+            {NAV.map((l) => {
               const active = pathname === l.href || pathname.startsWith(l.href + "/");
               return (
                 <Link
@@ -131,16 +138,38 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 </Link>
               );
             })}
-            <span className="mx-2 h-4 w-px bg-white/10" />
-            <Link
-              href="/ops"
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-medium transition ${
-                pathname === "/ops" ? "bg-white/10 text-white" : "text-[var(--color-soft)] hover:text-white"
-              }`}
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-[var(--color-mint)]" : "bg-white/30"}`} />
-              {ops ? `${ops.active} live` : "Ops wall"}
-            </Link>
+
+            <div className="relative" onMouseLeave={() => setMore(false)}>
+              <button
+                onClick={() => setMore((v) => !v)}
+                className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-medium transition ${
+                  more ? "bg-white/10 text-white" : "text-[var(--color-soft)] hover:text-white"
+                }`}
+              >
+                More <span className="text-[9px]">▾</span>
+              </button>
+              {more && (
+                <div className="absolute left-0 top-full z-50 mt-1 w-[236px] rounded-2xl border border-white/10 bg-[#0e0f15] p-1.5 shadow-2xl">
+                  {MORE.map((l) => (
+                    <Link
+                      key={l.href}
+                      href={l.href}
+                      onClick={() => setMore(false)}
+                      className="block rounded-xl px-3 py-2 transition hover:bg-white/6"
+                    >
+                      <span className="block text-[12px] font-medium text-white">{l.label}</span>
+                      <span className="block text-[9.5px] text-[var(--color-faint)]">{l.hint}</span>
+                    </Link>
+                  ))}
+                  <div className="mt-1 border-t border-white/8 pt-1">
+                    <Link href="/ops" onClick={() => setMore(false)} className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] text-[var(--color-soft)] hover:bg-white/6">
+                      <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-[var(--color-mint)]" : "bg-white/30"}`} />
+                      {ops ? `${ops.active} batches live now` : "live feed offline"}
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
@@ -187,7 +216,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {open && (
           <div className="border-t border-white/8 bg-[#0b0c11] px-4 py-3 xl:hidden">
             <div className="grid grid-cols-2 gap-1.5">
-              {NAV.map((l) => (
+              {[...NAV, ...MORE].map((l) => (
                 <Link
                   key={l.href}
                   href={l.href}

@@ -1,17 +1,13 @@
 import Link from "next/link";
 import { CinematicIntro } from "@/components/CinematicIntro";
+import { NextRun } from "@/components/NextRun";
 import { LiveOrderCard } from "@/components/LiveOrderCard";
-import { CAMPUS, SURVEY, ASSUMPTIONS, RESTAURANTS, allMenuItems } from "@/lib/data";
+import { CAMPUS, SURVEY, ASSUMPTIONS } from "@/lib/data";
 import { batchCostPerOrder, modelCampus } from "@/lib/pricing";
 import { inr } from "@/lib/format";
 
 const m = modelCampus({ campuses: 3, mealsPerDay: 620, adoption: 0.55 });
 const batch = batchCostPerOrder();
-const featured = allMenuItems()
-  .filter((i) => i.bestseller)
-  .sort((a, b) => b.price - a.price)
-  .slice(0, 4);
-
 export default function Landing() {
   return (
     <div>
@@ -60,6 +56,10 @@ export default function Landing() {
               </Link>
             </div>
 
+            <div className="mt-5">
+              <NextRun />
+            </div>
+
             <div className="mt-10 grid max-w-lg grid-cols-3 gap-5 border-t border-white/8 pt-6">
               {[
                 { v: "₹9", l: "delivery on a circle", n: "vs ₹59 solo" },
@@ -78,45 +78,6 @@ export default function Landing() {
           <div className="fade-up relative mx-auto w-full max-w-[430px]" style={{ animationDelay: "140ms" }}>
             <LiveOrderCard />
           </div>
-        </div>
-      </section>
-
-      {/* ── TONIGHT&rsquo;S MENU ─────────────────────────────────────────────── */}
-      <section className="mx-auto w-full max-w-[1240px] px-4 pt-4 sm:px-6">
-        <div className="mb-3 flex items-end justify-between gap-3">
-          <div>
-            <p className="eyebrow">Live campus catalogue</p>
-            <h2 className="mt-1.5 text-[22px] font-bold tracking-[-0.035em]">Tonight across {RESTAURANTS.length} kitchens</h2>
-          </div>
-          <Link href="/store" className="btn btn-ghost btn-sm">
-            Open the full menu →
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {featured.map((d) => (
-            <Link
-              key={`${d.restaurantId}-${d.id}`}
-              href={`/store/${d.restaurantId}?item=${d.id}`}
-              className="group relative overflow-hidden rounded-2xl border border-white/8 bg-[#0f1016] transition hover:-translate-y-0.5 hover:border-white/22"
-            >
-              <div className="relative h-[132px] overflow-hidden">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={d.image} alt={d.name} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0f1016] to-transparent" />
-                <span className="absolute left-2 top-2 rounded bg-[#0b0c11]/80 px-1.5 py-0.5 text-[8.5px] font-bold uppercase tracking-[0.1em] text-[var(--color-brand2)] backdrop-blur">
-                  ★ Bestseller
-                </span>
-              </div>
-              <div className="p-3">
-                <p className="line-clamp-1 text-[12px] font-semibold">{d.name}</p>
-                <p className="mt-0.5 line-clamp-1 text-[9.5px] text-[var(--color-faint)]">{d.restaurantName}</p>
-                <div className="mt-1.5 flex items-center justify-between">
-                  <span className="tabular text-[12px] font-bold">{inr(d.price)}</span>
-                  <span className="text-[9px] text-[var(--color-mint)]">batch ready →</span>
-                </div>
-              </div>
-            </Link>
-          ))}
         </div>
       </section>
 
@@ -342,66 +303,6 @@ export default function Landing() {
             <Link href="/impact" className="mt-4 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--color-brand2)]">
               Open the live model <span>→</span>
             </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* ── MCP RAILS ────────────────────────────────────────────────────── */}
-      <section className="border-y border-white/8 bg-[#0a0b10] py-20">
-        <div className="mx-auto w-full max-w-[1240px] px-4 sm:px-6">
-          <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr]">
-            <div>
-              <p className="eyebrow">Built on Swiggy&rsquo;s rails</p>
-              <h2 className="display mt-4 text-[clamp(1.9rem,3.4vw,2.8rem)]">
-                No new fleet.
-                <br />
-                No new kitchens.
-                <br />
-                <span className="text-[var(--color-brand2)]">A new unit of ordering.</span>
-              </h2>
-              <p className="mt-5 max-w-md text-[13.5px] leading-relaxed text-[var(--color-soft)]">
-                Circles is an orchestration layer over the restaurant base, the rider network and the Swiggy MCP commerce
-                surface. The cart agent reads live menus, prices and ETAs through MCP tools; the batch engine groups
-                carts into one scheduled run. If MCP is unreachable, the same code path runs against a deterministic
-                simulator so the demo never dies.
-              </p>
-              <div className="mt-6 flex flex-wrap gap-2">
-                {["get_food_cart", "search_restaurants", "update_food_cart", "place_food_order", "track_food_order"].map((t) => (
-                  <span key={t} className="pill mono !text-[10px]">{t}</span>
-                ))}
-              </div>
-            </div>
-
-            <div className="panel overflow-hidden">
-              <div className="flex items-center justify-between border-b border-white/8 px-5 py-3">
-                <span className="text-[11.5px] font-semibold">MCP session · OAuth 2.1 + PKCE</span>
-                <span className="pill pill-mint !text-[9.5px]">simulated in this preview</span>
-              </div>
-              <div className="divide-y divide-white/6">
-                {[
-                  { t: "get_food_cart", d: "reads the circle's live cart and member splits", ms: "124 ms" },
-                  { t: "search_restaurants", d: "one-kitchen constraint: max overlap, one prep list", ms: "86 ms" },
-                  { t: "update_food_cart", d: "adds the missing dish that unlocks the 8-item tier", ms: "71 ms" },
-                  { t: "place_food_order", d: "schedules the batch for the 1:00 PM campus window", ms: "310 ms" },
-                  { t: "track_food_order", d: "streams stage + rider position to every member", ms: "live" },
-                ].map((r) => (
-                  <div key={r.t} className="flex items-center gap-3 px-5 py-3">
-                    <span className="grid h-6 w-6 place-items-center rounded-full bg-white/6 text-[10px] text-[var(--color-mint)]">✓</span>
-                    <div className="min-w-0 flex-1">
-                      <p className="mono text-[11px] text-white/90">{r.t}</p>
-                      <p className="truncate text-[10.5px] text-[var(--color-faint)]">{r.d}</p>
-                    </div>
-                    <span className="mono text-[10px] text-[var(--color-soft)]">{r.ms}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="border-t border-white/8 px-5 py-3">
-                <p className="text-[10.5px] leading-relaxed text-[var(--color-faint)]">
-                  Real MCP client in <span className="mono">lib/mcp.ts</span>. Add{" "}
-                  <span className="mono text-[var(--color-soft)]">SWIGGY_MCP_ACCESS_TOKEN</span> to call the live server.
-                </p>
-              </div>
-            </div>
           </div>
         </div>
       </section>

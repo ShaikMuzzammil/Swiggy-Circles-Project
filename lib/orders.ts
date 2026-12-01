@@ -113,10 +113,29 @@ export function routeDistanceKm(points: { lat: number; lng: number }[]) {
   return Math.round(total * 10) / 10;
 }
 
+/** Marks unpaid shares past the payment window as expired. Returns true if it changed anything. */
+export function sweepPayments(order: StoredOrder, now = Date.now()) {
+  const payBy = order.payByISO ? new Date(order.payByISO).getTime() : 0;
+  if (!payBy || now <= payBy) return false;
+  let changed = false;
+  for (const p of order.payments) {
+    if (p.status === "pending") {
+      p.status = "expired";
+      p.expiredAt = new Date(now).toISOString();
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 export function publicOrder(order: StoredOrder, now = Date.now()): PublicOrder {
-  const created = new Date(order.createdAt).getTime();
+  // A scheduled run only starts moving at its dispatch time.
+  const created = new Date(order.dispatchISO || order.createdAt).getTime();
   const elapsed = Math.max(0, (now - created) / 1000);
-  const { idx, stageProgress } = stageAt(elapsed);
+  const derived = stageAt(elapsed);
+  const manualIdx = order.manualStage ? STAGES.findIndex((s) => s.key === order.manualStage) : -1;
+  const idx = Math.max(derived.idx, manualIdx);
+  const stageProgress = derived.stageProgress;
   const primary = order.restaurantIds[0] ?? "r1";
   const route = routeFor(primary);
   const travel = elapsed <= 100 ? 0 : Math.min(1, (elapsed - 100) / 120);
@@ -131,7 +150,11 @@ export function publicOrder(order: StoredOrder, now = Date.now()): PublicOrder {
   }));
 
   const collected = order.payments.filter((p) => p.status === "paid").reduce((s, p) => s + p.amount, 0);
+  const pendingAmount = order.payments.filter((p) => p.status === "pending").reduce((s, p) => s + p.amount, 0);
+  const expiredAmount = order.payments.filter((p) => p.status === "expired").reduce((s, p) => s + p.amount, 0);
   const settled = order.total > 0 ? Math.min(1, collected / order.total) : 0;
+  const payAt = order.payByISO ? new Date(order.payByISO).getTime() : 0;
+  const paySecondsLeft = payAt ? Math.max(0, Math.floor((payAt - now) / 1000)) : 0;
 
   return {
     ...order,
@@ -144,6 +167,9 @@ export function publicOrder(order: StoredOrder, now = Date.now()): PublicOrder {
     riderLng: pos.lng,
     collected: Math.round(collected * 100) / 100,
     settled,
+    paySecondsLeft,
+    pendingAmount: Math.round(pendingAmount * 100) / 100,
+    expiredAmount: Math.round(expiredAmount * 100) / 100,
     events,
   };
 }

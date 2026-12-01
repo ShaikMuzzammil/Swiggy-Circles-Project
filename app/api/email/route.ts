@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { callTool } from "@/lib/mcp";
 import { sendEmail, emailConfigured, type EmailKind } from "@/lib/email";
+import { dbReady } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const KINDS: EmailKind[] = ["receipt", "invite", "pickup", "nudge", "ops"];
+const KINDS: EmailKind[] = ["receipt", "invite", "pickup", "nudge", "ops", "welcome", "paid"];
 
 function code() {
   return String(Math.floor(1000 + Math.random() * 9000));
@@ -24,6 +25,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  await dbReady();
   let body: any;
   try {
     body = await req.json();
