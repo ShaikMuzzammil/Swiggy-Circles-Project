@@ -1,8 +1,8 @@
 {
   "name": "swiggy-circles",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Swiggy Circles - AI-orchestrated group ordering and scheduled batched delivery for Indian campuses. Food for Thought 2.0 entry.",
+  "description": "Swiggy Circles — campus group ordering with batched Transit-Hub delivery, live map tracking, real email, dual-mode database and a full operations console. Food for Thought 2.0 prototype.",
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "next build",
@@ -10,23 +10,16 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "leaflet": "^1.9.4",
-    "next": "15.5.29",
-    "pg": "^8.23.1",
+    "@supabase/supabase-js": "^2.120.0",
+    "maplibre-gl": "^6.20.0",
+    "next": "16.4.6",
     "qrcode": "^1.5.4",
-    "react": "19.1.1",
-    "react-dom": "19.1.1"
-  },
-  "overrides": {
-    "postcss": "8.5.34"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.1",
-    "@electric-sql/pglite-socket": "^0.3.1",
     "@tailwindcss/postcss": "^4.1.14",
-    "@types/leaflet": "^1.9.23",
     "@types/node": "^22.15.0",
-    "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

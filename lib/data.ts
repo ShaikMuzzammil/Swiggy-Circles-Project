@@ -1,9 +1,149 @@
-import type { Circle, Collection, MenuItem, Restaurant } from "./types";
+import type { BatchWindow, Collection, Hub, Restaurant } from "./types";
 
-// ─── The demo campus ─────────────────────────────────────────────────────────
-// Set in India's campus reality: a hostel-heavy campus 9 km outside the city
-// core. Long rider trips, cold food, and a ₹54 delivery fee are exactly why
-// students stop ordering after 8 pm.
+// ─── The demo geography ───────────────────────────────────────────────────────
+// Restaurant cluster: T. Nagar / Velachery side of Chennai. Hubs: real campus
+// coordinates 9–40 km out, with real OSRM road routes baked in lib/routes.ts.
+
+export const CITY_CLUSTER = {
+  name: "T. Nagar · Chennai",
+  lat: 13.04,
+  lng: 80.22,
+  restaurants: 12,
+};
+
+export const VANS = [
+  { id: "van_01", name: "Karthik S.", rating: 4.9, vehicle: "Refrigerated van · TN 09 EK 4412", phone: "+91 90000 41122", kind: "van" as const },
+  { id: "van_02", name: "Divya M.", rating: 4.8, vehicle: "Heated-cargo van · TN 09 EQ 8891", phone: "+91 90000 41123", kind: "van" as const },
+  { id: "van_03", name: "Suresh K.", rating: 4.7, vehicle: "Cargo van · TN 09 CB 2201", phone: "+91 90000 41124", kind: "van" as const },
+];
+
+export const RUNNERS = [
+  { id: "run_01", name: "Arun P.", rating: 4.8, vehicle: "Campus EV scooter · AVV 2201", phone: "+91 90000 51131", kind: "runner" as const },
+  { id: "run_02", name: "Latha R.", rating: 4.9, vehicle: "Campus EV scooter · AVV 1180", phone: "+91 90000 51132", kind: "runner" as const },
+];
+
+const WINDOWS: BatchWindow[] = [
+  { id: "lunch", label: "Lunch batch", cutoff: "12:15", dispatch: "12:26", arrive: "13:00" },
+  { id: "snack", label: "Evening snack batch", cutoff: "16:45", dispatch: "16:56", arrive: "17:30" },
+  { id: "dinner", label: "Dinner batch", cutoff: "19:45", dispatch: "19:56", arrive: "20:30" },
+  { id: "night", label: "Late-night batch", cutoff: "22:45", dispatch: "22:56", arrive: "23:30" },
+];
+
+// ─── Hubs — "college nearby centres". Each row is editable in the admin
+// console and persisted (settings table in Supabase / JSON store in demo mode),
+// so the fee ladder really is database-driven pricing. ─────────────────────────
+
+export const HUBS: Hub[] = [
+  {
+    id: "hub_avv_main",
+    name: "A.V.V. Chennai — Gate 2",
+    campus: "A.V.V. College of Engineering",
+    kind: "campus",
+    distanceKm: 9.2,
+    lat: 12.9165,
+    lng: 80.127,
+    routeId: "hub_avv_main",
+    dropPoints: [
+      { id: "gate2", name: "Gate 2 — Nandhini Stores counter", walkMins: 3, capacity: 48, host: "Partner counter (revenue share)", lat: 12.9165, lng: 80.127, runnerRouteId: "run_blockC" },
+      { id: "blockC", name: "Block C — Warden's mess porch", walkMins: 1, capacity: 24, host: "Campus mess (₹6/order)", lat: 12.9192, lng: 80.1231, runnerRouteId: "run_blockC" },
+      { id: "library", name: "Library annexe — Chai kiosk", walkMins: 5, capacity: 30, host: "Chai kiosk (₹8/order)", lat: 12.9134, lng: 80.1305, runnerRouteId: "run_library" },
+    ],
+    soloFeeToday: 59,
+    baseFee: 49,
+    ladder: [
+      { at: 5, fee: 29, label: "5 orders in the batch" },
+      { at: 12, fee: 19, label: "12 orders in the batch" },
+      { at: 20, fee: 9, label: "20 orders in the batch" },
+      { at: 30, fee: 5, label: "30 orders — full van" },
+    ],
+    hubPickupFee: 9,
+    doorstepFee: 29,
+    windows: WINDOWS,
+    students: 4800,
+    active: true,
+  },
+  {
+    id: "hub_avv_north",
+    name: "A.V.V. Chennai — North Gate",
+    campus: "A.V.V. College · Hostel annexe",
+    kind: "campus",
+    distanceKm: 9.6,
+    lat: 12.9192,
+    lng: 80.1231,
+    routeId: "hub_avv_north",
+    dropPoints: [
+      { id: "northgate", name: "North Gate — Circles counter", walkMins: 2, capacity: 40, host: "Partner counter (revenue share)", lat: 12.9192, lng: 80.1231, runnerRouteId: "run_blockC" },
+      { id: "blockA", name: "Block A — Reading room porch", walkMins: 3, capacity: 28, host: "Campus mess (₹6/order)", lat: 12.9178, lng: 80.1219, runnerRouteId: "run_blockC" },
+    ],
+    soloFeeToday: 62,
+    baseFee: 49,
+    ladder: [
+      { at: 5, fee: 29, label: "5 orders in the batch" },
+      { at: 12, fee: 19, label: "12 orders in the batch" },
+      { at: 20, fee: 9, label: "20 orders in the batch" },
+      { at: 30, fee: 5, label: "30 orders — full van" },
+    ],
+    hubPickupFee: 9,
+    doorstepFee: 29,
+    windows: WINDOWS,
+    students: 2600,
+    active: true,
+  },
+  {
+    id: "hub_svpes",
+    name: "S.V. Engg College — Sriperumbudur",
+    campus: "Sri Venkateswara Polytechnic & Engg",
+    kind: "remote-campus",
+    distanceKm: 40.5,
+    lat: 12.91,
+    lng: 79.99,
+    routeId: "hub_svpes",
+    dropPoints: [
+      { id: "svmain", name: "Main block — Circles counter", walkMins: 2, capacity: 60, host: "Partner counter (revenue share)", lat: 12.91, lng: 79.99 },
+      { id: "svhostel", name: "Boys' hostel gate", walkMins: 4, capacity: 36, host: "Campus canteen (₹6/order)", lat: 12.9121, lng: 79.9879 },
+    ],
+    soloFeeToday: 129,
+    baseFee: 89,
+    ladder: [
+      { at: 8, fee: 59, label: "8 orders in the batch" },
+      { at: 15, fee: 39, label: "15 orders in the batch" },
+      { at: 25, fee: 19, label: "25 orders in the batch" },
+      { at: 35, fee: 12, label: "35 orders — full van" },
+    ],
+    hubPickupFee: 19,
+    doorstepFee: 39,
+    windows: [WINDOWS[0], WINDOWS[2]],
+    students: 3200,
+    active: true,
+  },
+  {
+    id: "hub_vandalur",
+    name: "Vandalur Village Centre",
+    campus: "Govt. Polytechnic + 2 villages",
+    kind: "village",
+    distanceKm: 29.8,
+    lat: 12.89,
+    lng: 80.08,
+    routeId: "hub_vandalur",
+    dropPoints: [
+      { id: "vpoly", name: "Polytechnic gate — Kirana counter", walkMins: 2, capacity: 40, host: "Kirana partner (revenue share)", lat: 12.89, lng: 80.08 },
+      { id: "vvill", name: "Village square — Balaji stores", walkMins: 5, capacity: 24, host: "Balaji stores (₹8/order)", lat: 12.8872, lng: 80.0821 },
+    ],
+    soloFeeToday: 99,
+    baseFee: 69,
+    ladder: [
+      { at: 6, fee: 39, label: "6 orders in the batch" },
+      { at: 14, fee: 25, label: "14 orders in the batch" },
+      { at: 24, fee: 15, label: "24 orders in the batch" },
+      { at: 32, fee: 10, label: "32 orders — full van" },
+    ],
+    hubPickupFee: 15,
+    doorstepFee: 35,
+    windows: [WINDOWS[0], WINDOWS[2]],
+    students: 1500,
+    active: true,
+  },
+];
 
 export const CAMPUS = {
   name: "A.V.V. Chennai",
@@ -13,30 +153,12 @@ export const CAMPUS = {
   hostelStudents: 2100,
 };
 
-export const DROP_POINTS = [
-  { id: "gate2", name: "Gate 2 — Nandhini Stores counter", walkMins: 3, capacity: 48, host: "Partner counter (revenue share)", lat: 12.9165, lng: 80.127 },
-  { id: "blockC", name: "Block C — Warden's mess porch", walkMins: 1, capacity: 24, host: "Campus mess (₹6/order)", lat: 12.9192, lng: 80.1231 },
-  { id: "library", name: "Library annexe — Chai kiosk", walkMins: 5, capacity: 30, host: "Chai kiosk (₹8/order)", lat: 12.9134, lng: 80.1305 },
-];
-
-export const RIDERS = [
-  { id: "rd_karthik", name: "Karthik S.", rating: 4.9, vehicle: "EV scooter · TN 09 EK 4412", phone: "+91 90000 41122" },
-  { id: "rd_divya", name: "Divya M.", rating: 4.8, vehicle: "EV scooter · TN 09 EQ 8891", phone: "+91 90000 41123" },
-  { id: "rd_suresh", name: "Suresh K.", rating: 4.7, vehicle: "Cargo bike · TN 09 CB 2201", phone: "+91 90000 41124" },
-];
-
 export const COUPONS: Record<string, { label: string; kind: "flat" | "pct"; value: number; cap?: number }> = {
   CAMPUS50: { label: "₹50 off your first campus batch", kind: "flat", value: 50 },
   FIRSTCIRCLE: { label: "20% off, up to ₹80", kind: "pct", value: 0.2, cap: 80 },
   HOSTEL10: { label: "₹10 hostel night credit", kind: "flat", value: 10 },
   LATE15: { label: "15% off after 11 pm, up to ₹60", kind: "pct", value: 0.15, cap: 60 },
 };
-
-export const CIRCLES_SEED = [
-  { id: "c1", name: "Block C · 3rd Floor", members: 11, streak: 6 },
-  { id: "c2", name: "CSE Final Year", members: 7, streak: 2 },
-  { id: "c3", name: "Hostel Mess Escapees", members: 5, streak: 9 },
-];
 
 // ─── Browse taxonomy ─────────────────────────────────────────────────────────
 
@@ -56,63 +178,29 @@ export const CATEGORIES = [
 ];
 
 export const COLLECTIONS: Collection[] = [
-  {
-    slug: "bestsellers",
-    title: "Circle bestsellers",
-    subtitle: "What campus orders in the first 30 seconds",
-    image: "/food/biryani.jpg",
-    kind: "bestseller",
-  },
-  {
-    slug: "under-150",
-    title: "Under ₹150",
-    subtitle: "Full meals that still leave change for the bus",
-    image: "/food/momos.jpg",
-    kind: "budget",
-  },
-  {
-    slug: "late-night",
-    title: "Open past midnight",
-    subtitle: "For the 11:40 pm lab submission",
-    image: "/food/chai.jpg",
-    kind: "late",
-  },
-  {
-    slug: "pure-veg",
-    title: "Pure veg kitchens",
-    subtitle: "No cross-contact, no guesswork",
-    image: "/food/meals.jpg",
-    kind: "veg",
-  },
-  {
-    slug: "sharing",
-    title: "Feeds four, under ₹600",
-    subtitle: "Built for a floor, not a person",
-    image: "/food/pizza.jpg",
-    kind: "share",
-  },
-  {
-    slug: "new",
-    title: "New on campus",
-    subtitle: "Added to the Circles roster this month",
-    image: "/food/shawarma.jpg",
-    kind: "new",
-  },
+  { slug: "bestsellers", title: "Circle bestsellers", subtitle: "What campus orders in the first 30 seconds", image: "/food/biryani.jpg", kind: "bestseller" },
+  { slug: "under-150", title: "Under ₹150", subtitle: "Full meals that still leave change for the bus", image: "/food/momos.jpg", kind: "budget" },
+  { slug: "late-night", title: "Open past midnight", subtitle: "For the 11:40 pm lab submission", image: "/food/chai.jpg", kind: "late" },
+  { slug: "pure-veg", title: "Pure veg kitchens", subtitle: "No cross-contact, no guesswork", image: "/food/meals.jpg", kind: "veg" },
+  { slug: "sharing", title: "Feeds four, under ₹600", subtitle: "Built for a floor, not a person", image: "/food/pizza.jpg", kind: "share" },
+  { slug: "new", title: "New on campus", subtitle: "Added to the Circles roster this month", image: "/food/shawarma.jpg", kind: "new" },
 ];
 
-type Extra = Partial<Pick<MenuItem, "mrp" | "bestseller" | "maxQty" | "tags" | "calories" | "rating" | "spicy" | "soldOut" | "serves">>;
+// ─── Kitchens & menu ─────────────────────────────────────────────────────────
+
+type Extra = Partial<Pick<import("./types").MenuItem, "mrp" | "bestseller" | "maxQty" | "tags" | "calories" | "rating" | "spicy" | "soldOut" | "serves">>;
 
 const mk = (
   id: string,
   name: string,
   price: number,
-  diet: MenuItem["diet"],
+  diet: import("./types").Diet,
   emoji: string,
   desc: string,
   prepMins: number,
   image: string,
   extra: Extra = {}
-): MenuItem => ({
+) => ({
   id,
   name,
   price,
@@ -482,20 +570,13 @@ export function allMenuItems() {
 }
 
 export function findItem(restaurantId: string, itemId: string) {
-  const r = RESTAURANTS.find((x) => x.id === restaurantId);
-  return r?.menu.find((m) => m.id === itemId);
+  return RESTAURANTS.find((x) => x.id === restaurantId)?.menu.find((m) => m.id === itemId);
 }
 
 export function findRestaurant(id: string) {
   return RESTAURANTS.find((r) => r.id === id);
 }
 
-export function restaurantForCategory(categoryId: string) {
-  if (categoryId === "late-night") return RESTAURANTS.filter((r) => r.lateNight);
-  return RESTAURANTS.filter((r) => r.categories.includes(categoryId));
-}
-
-/** Every dish that belongs in a collection rail. */
 export function itemsForCollection(kind: Collection["kind"]) {
   const all = allMenuItems();
   switch (kind) {
@@ -518,6 +599,8 @@ export function findCollection(slug: string) {
   return COLLECTIONS.find((c) => c.slug === slug);
 }
 
+// ─── Search index (the ⌘K palette, the search page and the API share it) ─────
+
 export interface SearchHit {
   type: "dish" | "restaurant";
   id: string;
@@ -526,7 +609,7 @@ export interface SearchHit {
   price?: number;
   image: string;
   href: string;
-  diet?: MenuItem["diet"];
+  diet?: import("./types").Diet;
   rating?: number;
   bestseller?: boolean;
   restaurantId?: string;
@@ -535,7 +618,6 @@ export interface SearchHit {
 
 const norm = (s: string) => s.toLowerCase().normalize("NFKD");
 
-/** One search index for the ⌘K palette, the search page and the API. */
 export function searchCatalogue(query: string, limit = 24): SearchHit[] {
   const q = norm(query.trim());
   if (!q) return [];
@@ -552,7 +634,7 @@ export function searchCatalogue(query: string, limit = 24): SearchHit[] {
           type: "restaurant",
           id: r.id,
           title: r.name,
-          subtitle: `${r.cuisines.join(" · ")} · ${r.area} · ${r.batchEtaMins} min`,
+          subtitle: `${r.cuisines.join(" · ")} · ${r.area} · ${r.batchEtaMins} min batch`,
           image: r.image,
           href: `/store/${r.id}`,
           rating: r.rating,
@@ -591,46 +673,9 @@ export function searchCatalogue(query: string, limit = 24): SearchHit[] {
     .map((s) => s.hit);
 }
 
-// Demo identity: "you" plus a few floor-mates who already joined the cart.
-export const YOU = { id: "u_you", name: "You (Arjun)", initials: "AR", room: "C-312", tint: "#FC8019", isYou: true };
+// ─── Survey: n = 214 students, 3 campuses (see docs/RESEARCH.md for the
+// instrument). Numbers used on the slide and in the app stay identical. ────────
 
-export function freshCircle(): Circle {
-  const now = new Date();
-  const arrive = new Date(now);
-  arrive.setHours(13, 0, 0, 0);
-  // Always hand the demo a window that is still open: roll forward until the
-  // kitchen cut-off is comfortably in the future, never a dead 00:00:00 clock.
-  while (arrive.getTime() - 78 * 60_000 < now.getTime() + 5 * 60_000) {
-    arrive.setDate(arrive.getDate() + 1);
-  }
-  const dispatch = new Date(arrive.getTime() - 34 * 60_000);
-  const cutoff = new Date(arrive.getTime() - 78 * 60_000);
-
-  return {
-    id: "circle_blockc",
-    name: "Block C · 3rd Floor",
-    campus: `${CAMPUS.name} — ${CAMPUS.block}`,
-    dropPoint: DROP_POINTS[0].name,
-    joinCode: "BLCK-C3",
-    streakDays: 6,
-    members: [
-      YOU,
-      { id: "u_priya", name: "Priya", initials: "PR", room: "C-308", tint: "#7C5CFF" },
-      { id: "u_faiz", name: "Faiz", initials: "FZ", room: "C-315", tint: "#0E7C5A" },
-      { id: "u_meera", name: "Meera", initials: "ME", room: "C-301", tint: "#E0526B" },
-      { id: "u_rohit", name: "Rohit", initials: "RO", room: "C-318", tint: "#2C7BE5" },
-      { id: "u_sana", name: "Sana", initials: "SA", room: "C-306", tint: "#B4770B" },
-    ],
-    window: {
-      cutoffISO: cutoff.toISOString(),
-      dispatchISO: dispatch.toISOString(),
-      arriveISO: arrive.toISOString(),
-    },
-  };
-}
-
-// Survey: n = 214 students, 3 campuses, Feb–Mar (see docs/RESEARCH.md for the
-// instrument). Numbers are the ones used on the slide and in the app.
 export const SURVEY = {
   n: 214,
   campuses: 3,
@@ -648,23 +693,43 @@ export const SURVEY = {
 };
 
 export const ASSUMPTIONS = {
-  // per student, per month
   soloAov: 178,
   soloMealsPerMonth: 8,
-  soloFee: 59, // ₹54 delivery + ₹5 platform
+  soloFee: 59,
   soloRiderCost: 55,
   groupSize: 3.4,
   groupBasket: 486,
-  spendPerMealInCircle: 143, // 486 / 3.4
-  frequencyLift: 1.38, // meals 8 → 11/month; the fee-elasticity assumption the pilot tests
-  circleOrdersPerMonth: 3.2, // 11 meals / 3.4 heads
-  circleFee: 9, // hub pickup, all tiers unlocked
-  // batch economics
+  spendPerMealInCircle: 143,
+  frequencyLift: 1.38,
+  circleOrdersPerMonth: 3.2,
+  circleFee: 9,
   batchRunCost: 65,
   batchOrdersPerRun: 8,
   dropPointCost: 7,
   batchSuccessRate: 0.7,
-  // pilot
   activeOrderingStudentsPerCampus: 1700,
   mealsPerDayPerCampus: 620,
 };
+
+// Demo identity: "you" plus floor-mates who already joined the cart.
+export const YOU = { id: "u_you", name: "You (Arjun)", initials: "AR", room: "C-312", tint: "#FC8019", isYou: true };
+
+export function freshCircle(): import("./types").Circle {
+  return {
+    id: "circle_blockc",
+    name: "Block C · 3rd Floor",
+    campus: `${CAMPUS.name} — ${CAMPUS.block}`,
+    hubId: "hub_avv_main",
+    dropPointId: "gate2",
+    joinCode: "BLCK-C3",
+    streakDays: 6,
+    members: [
+      YOU,
+      { id: "u_priya", name: "Priya", initials: "PR", room: "C-308", tint: "#7C5CFF" },
+      { id: "u_faiz", name: "Faiz", initials: "FZ", room: "C-315", tint: "#0E7C5A" },
+      { id: "u_meera", name: "Meera", initials: "ME", room: "C-301", tint: "#E0526B" },
+      { id: "u_rohit", name: "Rohit", initials: "RO", room: "C-318", tint: "#2C7BE5" },
+      { id: "u_sana", name: "Sana", initials: "SA", room: "C-306", tint: "#B4770B" },
+    ],
+  };
+}

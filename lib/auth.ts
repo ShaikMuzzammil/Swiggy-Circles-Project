@@ -1,145 +1,106 @@
-import crypto from "node:crypto";
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
-import { readDB, writeDB } from "./db";
-import type { StoredUser } from "./types";
 
-const COOKIE = "sc_session";
-const WEEK = 7 * 24 * 60 * 60 * 1000;
+// ─── Sessions ────────────────────────────────────────────────────────────────
+// Students sign up / log in with email + password (scrypt-hashed, stored in the
+// DB — Supabase or the demo JSON store). Sessions are HMAC-signed cookies, so
+// no third-party auth dependency is needed. The admin console uses a separate
+// cookie gated by ADMIN_PASSWORD from the environment.
 
-export function hashPassword(password: string, salt: string) {
-  return crypto.scryptSync(password, salt, 32).toString("hex");
+const SESSION_COOKIE = "sc_session";
+const ADMIN_COOKIE = "sc_admin";
+const SECRET = process.env.SESSION_SECRET || "circles-dev-secret-change-me";
+
+export function hashPassword(password: string) {
+  const salt = randomBytes(16).toString("hex");
+  const hash = scryptSync(password, salt, 64).toString("hex");
+  return { salt, hash };
 }
 
-function publicUser(u: StoredUser) {
-  return {
-    id: u.id,
-    name: u.name,
-    email: u.email,
-    phone: u.phone,
-    room: u.room,
-    streakDays: u.streakDays,
-    totalSaved: u.totalSaved,
-    ordersCount: u.ordersCount,
-    createdAt: u.createdAt,
-  };
+export function verifyPassword(password: string, salt: string, hash: string) {
+  try {
+    const candidate = scryptSync(password, salt, 64);
+    const expected = Buffer.from(hash, "hex");
+    return candidate.length === expected.length && timingSafeEqual(candidate, expected);
+  } catch {
+    return false;
+  }
 }
 
-export type SessionUser = ReturnType<typeof publicUser>;
-
-export function ensureDemoUser() {
-  const db = readDB();
-  if (db.users.some((u) => u.email === "arjun@campus.edu")) return;
-  const salt = crypto.randomBytes(8).toString("hex");
-  writeDB((d) => {
-    d.users.push({
-      id: "u_demo_arjun",
-      name: "Arjun R.",
-      email: "arjun@campus.edu",
-      phone: "98765 43210",
-      room: "C-312",
-      salt,
-      hash: hashPassword("circles123", salt),
-      createdAt: new Date().toISOString(),
-      streakDays: 6,
-      totalSaved: 0,
-      ordersCount: 0,
-    });
-  });
+function sign(value: string) {
+  return createHmac("sha256", SECRET).update(value).digest("base64url");
 }
 
-export function signup(input: {
-  name: string;
-  email: string;
-  phone: string;
-  password: string;
-}): { user: SessionUser } | { error: string } {
-  const name = input.name.trim();
-  const email = input.email.trim().toLowerCase();
-  const phone = input.phone.trim();
-  if (name.length < 2) return { error: "Please enter your name." };
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "That email does not look right." };
-  if (input.password.length < 6) return { error: "Password needs at least 6 characters." };
-
-  const db = readDB();
-  if (db.users.some((u) => u.email === email)) return { error: "That email is already registered." };
-
-  const salt = crypto.randomBytes(8).toString("hex");
-  const user: StoredUser = {
-    id: `u_${crypto.randomBytes(4).toString("hex")}`,
-    name,
-    email,
-    phone: phone || "—",
-    room: `C-${310 + Math.floor(Math.random() * 30)}`,
-    salt,
-    hash: hashPassword(input.password, salt),
-    createdAt: new Date().toISOString(),
-    streakDays: 0,
-    totalSaved: 0,
-    ordersCount: 0,
-  };
-  writeDB((d) => {
-    d.users.push(user);
-  });
-  return { user: publicUser(user) };
+function makeToken(value: string) {
+  return `${value}.${sign(value)}`;
 }
 
-export function authenticate(emailRaw: string, password: string): { user: SessionUser } | { error: string } {
-  const email = emailRaw.trim().toLowerCase();
-  const db = readDB();
-  const user = db.users.find((u) => u.email === email);
-  if (!user) return { error: "No account with that email. Create one in a second." };
-  if (hashPassword(password, user.salt) !== user.hash) return { error: "Wrong password." };
-  return { user: publicUser(user) };
+function readToken(token: string | undefined): string | null {
+  if (!token) return null;
+  const idx = token.lastIndexOf(".");
+  if (idx <= 0) return null;
+  const value = token.slice(0, idx);
+  const mac = token.slice(idx + 1);
+  const expected = sign(value);
+  if (mac.length !== expected.length) return null;
+  try {
+    if (!timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return null;
+  } catch {
+    return null;
+  }
+  return value;
 }
 
-/** Creates the session row and returns the token. Cookie is set by the caller. */
-export function createSession(userId: string) {
-  const token = crypto.randomBytes(24).toString("hex");
-  const exp = Date.now() + WEEK;
-  writeDB((d) => {
-    d.sessions = d.sessions.filter((s) => s.exp > Date.now() && s.userId !== userId);
-    d.sessions.push({ token, userId, exp });
-  });
-  return { token, exp };
-}
+// ─── Student sessions ────────────────────────────────────────────────────────
 
-export async function setSessionCookie(token: string, exp: number) {
+export async function createSession(userId: string) {
   const jar = await cookies();
-  jar.set(COOKIE, token, {
+  jar.set(SESSION_COOKIE, makeToken(userId), {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
-    expires: new Date(exp),
+    maxAge: 60 * 60 * 24 * 30,
   });
 }
 
-export async function clearSessionCookie() {
+export async function currentUserId(): Promise<string | null> {
   const jar = await cookies();
-  jar.delete(COOKIE);
+  return readToken(jar.get(SESSION_COOKIE)?.value);
 }
 
-export async function getSessionUser(): Promise<SessionUser | null> {
+export async function destroySession() {
   const jar = await cookies();
-  const token = jar.get(COOKIE)?.value;
-  if (!token) return null;
-  const db = readDB();
-  const session = db.sessions.find((s) => s.token === token && s.exp > Date.now());
-  if (!session) return null;
-  const user = db.users.find((u) => u.id === session.userId);
-  return user ? publicUser(user) : null;
+  jar.delete(SESSION_COOKIE);
 }
 
-export function logoutToken(token: string | undefined) {
-  if (!token) return;
-  writeDB((d) => {
-    d.sessions = d.sessions.filter((s) => s.token !== token);
+// ─── Admin sessions ──────────────────────────────────────────────────────────
+
+export const DEFAULT_ADMIN_PASSWORD = "circles-admin";
+
+export function adminPassword() {
+  return process.env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD;
+}
+
+export async function createAdminSession() {
+  const jar = await cookies();
+  jar.set(ADMIN_COOKIE, makeToken("admin"), {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 12,
   });
 }
 
-export async function currentToken() {
+export async function isAdmin(): Promise<boolean> {
   const jar = await cookies();
-  return jar.get(COOKIE)?.value;
+  return readToken(jar.get(ADMIN_COOKIE)?.value) === "admin";
 }
 
-export { publicUser };
+export async function destroyAdminSession() {
+  const jar = await cookies();
+  jar.delete(ADMIN_COOKIE);
+}
+
+export function newId(prefix: string) {
+  return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}

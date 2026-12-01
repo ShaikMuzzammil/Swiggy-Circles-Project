@@ -1,30 +1,29 @@
 import { ASSUMPTIONS, COUPONS, findItem } from "./data";
-import type { CartLine, Circle, FulfilmentMode, Quote } from "./types";
+import type { CartLine, Circle, FulfilmentMode, Hub, Quote } from "./types";
 
 // ─── The pricing engine ──────────────────────────────────────────────────────
-// One source of truth for the fee ladder. The deck, the copilot and the app all
-// read these functions, so the promise "₹9 delivery on a group basket" can
-// never drift away from the number on screen.
+// One source of truth for the fee ladder. The deck, the tracker and the app all
+// read these functions, so "₹9 delivery on a group basket" can never drift from
+// the number on screen. The ladder lives on the hub row in the settings store
+// (Supabase `sc_settings` / demo JSON), so admins really do edit pricing in the
+// database and every screen updates.
 
-const BASE_FEE: Record<FulfilmentMode, number> = { hub: 24, door: 54 };
-const PLATFORM_FEE_PER_ORDER = 5;
-const GST_RATE = 0.05;
-export const FEE_FLOOR = 9;
+export const PLATFORM_FEE_PER_ORDER = 5;
+export const GST_RATE = 0.05;
 
-export function unlockLadder(heads: number, uniqueItems: number, streakDays: number) {
-  return [
-    { label: "2+ members in the circle", off: 6, done: heads >= 2 },
-    { label: "4+ members in the circle", off: 8, done: heads >= 4 },
-    { label: "8+ distinct dishes (one kitchen run)", off: 4, done: uniqueItems >= 8 },
-    { label: `${streakDays}-day circle streak (5+ unlocks)`, off: 4, done: streakDays >= 5 },
-  ];
-}
-
-export function feeFor(mode: FulfilmentMode, heads: number, uniqueItems: number, streakDays: number) {
-  const off = unlockLadder(heads, uniqueItems, streakDays)
-    .filter((u) => u.done)
-    .reduce((s, u) => s + u.off, 0);
-  return Math.max(FEE_FLOOR, BASE_FEE[mode] - off);
+/** Current fee for a batch given how many orders are already locked in. */
+export function feeForBatch(hub: Hub, batchCount: number) {
+  let fee = hub.baseFee;
+  let nextUnlock: { at: number; fee: number; label: string } | null = null;
+  const sorted = [...hub.ladder].sort((a, b) => a.at - b.at);
+  for (const rung of sorted) {
+    if (batchCount >= rung.at) fee = rung.fee;
+    else {
+      nextUnlock = rung;
+      break;
+    }
+  }
+  return { fee, nextUnlock };
 }
 
 /** Coupon discount for a given subtotal. Validated again on the server. */
@@ -40,7 +39,9 @@ export function couponDiscount(code: string | null | undefined, itemTotal: numbe
 export function buildQuote(
   lines: CartLine[],
   circle: Circle,
+  hub: Hub,
   mode: FulfilmentMode,
+  batchCount: number,
   tipPerMember = 0,
   couponCode: string | null = null
 ): Quote {
@@ -60,20 +61,20 @@ export function buildQuote(
 
   const payingMembers = [...perMemberItems.keys()];
   const headcount = payingMembers.length;
-
-  const unlocks = unlockLadder(circle.members.length, uniqueItems, circle.streakDays);
-  const deliveryBase = BASE_FEE[mode];
-  const deliveryFee = feeFor(mode, circle.members.length, uniqueItems, circle.streakDays);
+  const { fee, nextUnlock } = feeForBatch(hub, batchCount);
+  // Hub pickup vs doorstep tier, added on top of the shared batch fee.
+  const tierFee = mode === "door" ? hub.doorstepFee : hub.hubPickupFee;
+  const deliveryFee = fee + tierFee;
 
   const platformFee = PLATFORM_FEE_PER_ORDER * Math.max(1, headcount);
   const gst = Math.round((itemTotal + deliveryFee + platformFee) * GST_RATE * 100) / 100;
   const tip = tipPerMember * Math.max(1, headcount);
   const discount = couponDiscount(couponCode, itemTotal);
-  const total =
-    Math.round((itemTotal + deliveryFee + platformFee + gst + tip - discount) * 100) / 100;
+  const total = Math.round((itemTotal + deliveryFee + platformFee + gst + tip - discount) * 100) / 100;
 
+  // What the same basket would cost as separate solo Swiggy orders today.
   const soloOrders = Math.max(1, headcount);
-  const soloFees = soloOrders * (BASE_FEE.door + PLATFORM_FEE_PER_ORDER);
+  const soloFees = soloOrders * (hub.soloFeeToday + PLATFORM_FEE_PER_ORDER);
   const soloGst = Math.round((itemTotal + soloFees) * GST_RATE * 100) / 100;
   const soloTotal = Math.round((itemTotal + soloFees + soloGst) * 100) / 100;
 
@@ -92,17 +93,14 @@ export function buildQuote(
         shareFee: Math.round(feeShare * 100) / 100,
         platformFee: PLATFORM_FEE_PER_ORDER,
         tip: tipPerMember,
-        total:
-          Math.round(
-            (b.total + feeShare + PLATFORM_FEE_PER_ORDER + gstShare + tipPerMember - discountShare) * 100
-          ) / 100,
+        total: Math.round((b.total + feeShare + PLATFORM_FEE_PER_ORDER + gstShare + tipPerMember - discountShare) * 100) / 100,
       };
     });
 
   return {
     itemTotal,
     deliveryFee,
-    deliveryBase,
+    deliveryBase: hub.baseFee + tierFee,
     platformFee,
     gst,
     tip,
@@ -110,13 +108,9 @@ export function buildQuote(
     total,
     headcount,
     uniqueItems,
-    unlocks,
-    soloComparison: {
-      orders: soloOrders,
-      fees: soloFees,
-      total: soloTotal,
-      saved: Math.round((soloTotal - total) * 100) / 100,
-    },
+    batchCount,
+    nextUnlock,
+    soloComparison: { orders: soloOrders, fees: soloFees, total: soloTotal, saved: Math.round((soloTotal - total) * 100) / 100 },
     perMember,
     opsCost: {
       soloPerOrder: ASSUMPTIONS.soloRiderCost,
@@ -128,10 +122,10 @@ export function buildQuote(
 
 export function batchCostPerOrder() {
   const a = ASSUMPTIONS;
-  return (
-    Math.round(((a.batchRunCost + a.batchOrdersPerRun * a.dropPointCost) / a.batchOrdersPerRun) * 10) / 10
-  );
+  return Math.round(((a.batchRunCost + a.batchOrdersPerRun * a.dropPointCost) / a.batchOrdersPerRun) * 10) / 10;
 }
+
+// ─── Business-impact model (admin console "Impact" tab + the deck's numbers) ──
 
 export function modelCampus(opts: { campuses: number; mealsPerDay: number; adoption: number }) {
   const a = ASSUMPTIONS;
@@ -158,14 +152,10 @@ export function modelCampus(opts: { campuses: number; mealsPerDay: number; adopt
     govPerDay: govDay,
     govPerCampusYear: Math.round(govDay * days),
     govUplift: govDay / govBaseline - 1,
-    govTotalYear: Math.round(govDay * days * campuses),
     govTotalCr: Math.round((govDay * days * campuses) / 1e7 * 10) / 10,
     deliveriesSavedPerDay: Math.round(mealsPerDay - ordersDay),
-    deliveryCostPerOrderNow: costDay / ordersDay,
-    deliveryCostPerOrderBaseline: costBaseline / mealsPerDay,
     deliveryCostPerMeal: costDay / mealsDay,
     deliveryCostPerMealBaseline: costBaseline / mealsPerDay,
-    savingPerCampusYear: Math.round((costBaseline - costDay) * days),
     savingsTotalYear: Math.round((costBaseline - costDay) * days * campuses),
     coalescing: 1 - ordersDay / mealsDay,
     adoption,
