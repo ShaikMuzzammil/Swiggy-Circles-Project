@@ -1,19 +1,25 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import QRCode from "qrcode";
 
-/** QR PNG for circle invites (and demo UPI QRs in checkout). */
-export async function GET(_req: NextRequest, ctx: { params: Promise<{ code: string }> }) {
-  const { code } = await ctx.params;
-  const site = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-  const png = await QRCode.toBuffer(`https://swiggy.com/circles/join/${encodeURIComponent(code)}`, {
-    width: 320,
-    margin: 1,
-    color: { dark: "#1c1c1c", light: "#ffffff" },
-  });
-  return new NextResponse(new Uint8Array(png), {
-    headers: {
-      "Content-Type": "image/png",
-      "Cache-Control": "public, max-age=3600",
-    },
-  });
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+// Real PNG QR for a circle invite. Generated server-side so the join code in
+// the UI is actually scannable.
+export async function GET(req: Request, { params }: { params: Promise<{ code: string }> }) {
+  const { code } = await params;
+  const url = new URL(req.url);
+  const target = url.searchParams.get("url") || `https://swiggy-circles.vercel.app/circle?join=${code}`;
+  try {
+    const png = await QRCode.toBuffer(target, {
+      width: 320,
+      margin: 1,
+      color: { dark: "#101117", light: "#ffffff" },
+    });
+    return new NextResponse(new Uint8Array(png), {
+      headers: { "content-type": "image/png", "cache-control": "public, max-age=3600" },
+    });
+  } catch {
+    return NextResponse.json({ error: "qr failed" }, { status: 500 });
+  }
 }

@@ -1,17 +1,16 @@
 import { NextResponse } from "next/server";
-import { currentUserId } from "@/lib/auth";
-import { readDB } from "@/lib/repo";
+import { dbReady, readDB } from "@/lib/db";
+import { emailConfigured } from "@/lib/email";
 
-/** The signed-in user's in-app mailbox — every email addressed to them,
- *  identical HTML to what Resend delivers. */
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
-  const db = await readDB();
-  const uid = await currentUserId();
-  const user = db.users.find((u) => u.id === uid);
-  if (!user) return NextResponse.json({ mail: [] });
-  const mail = db.outbox
-    .filter((m) => m.to.toLowerCase() === user.email.toLowerCase())
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map(({ html, ...rest }) => ({ ...rest, preview: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160) }));
-  return NextResponse.json({ mail });
+  await dbReady();
+  const db = readDB();
+  return NextResponse.json({
+    configured: emailConfigured(),
+    mail: db.mail.slice(0, 40),
+    at: new Date().toISOString(),
+  });
 }

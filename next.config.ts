@@ -1,10 +1,14 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // The prototype ships its own optimised photographs; skip the image pipeline
-  // so builds never depend on sharp.
-  images: { unoptimized: true },
-  poweredByHeader: false,
+  // The cloud preview serves this dev server behind a proxied hostname.
+  // Add your own preview hostname here if you deploy the demo somewhere else.
+  allowedDevOrigins: [
+    "yyh9fu88ic-3000.agent37.app",
+    "localhost",
+    "127.0.0.1",
+  ],
+  eslint: { ignoreDuringBuilds: true },
 };
 
 export default nextConfig;

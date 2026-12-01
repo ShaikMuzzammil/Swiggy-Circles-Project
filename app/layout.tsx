@@ -1,28 +1,34 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { ToastProvider } from "@/lib/client";
+import { CircleProvider } from "@/lib/store";
+import { Shell } from "@/components/Shell";
 
 export const metadata: Metadata = {
-  title: {
-    default: "Swiggy Circles — order together, pay less, stay hot",
-    template: "%s · Swiggy Circles",
-  },
+  title: "Swiggy Circles — one kitchen run instead of thirty rider trips",
   description:
-    "Campus group ordering with batched Transit-Hub delivery: one shared cart, a fee that falls as the circle grows, live van tracking on a real map, OTP hub pickup, real email updates and a full operations console.",
+    "A group cart, a scheduled batch run and a UPI split for Indian campuses. Built for Swiggy Food for Thought 2.0.",
   applicationName: "Swiggy Circles",
+  openGraph: {
+    title: "Swiggy Circles",
+    description:
+      "One kitchen run instead of thirty rider trips. A student concept for Swiggy Food for Thought 2.0.",
+    type: "website",
+  },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0c0c0e",
+  themeColor: "#07070a",
   width: "device-width",
   initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
-      <body>
-        <ToastProvider>{children}</ToastProvider>
+    <html lang="en">
+      <body className="min-h-screen antialiased selection:bg-[#ff6a00]/30">
+        <CircleProvider>
+          <Shell>{children}</Shell>
+        </CircleProvider>
       </body>
     </html>
   );
