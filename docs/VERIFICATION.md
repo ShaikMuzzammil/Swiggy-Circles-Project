@@ -1,61 +1,99 @@
-# Verification record
+# Verification log
 
-What was actually checked on this build, and what was not. Written so nobody claims more than was measured.
-Date: 30 November 2026.
+What was actually run, on what, and what it does **not** prove.
 
-## Passed
+**Environment:** Linux cloud worktree · Node 24 · Next.js 15.5.29 · React 19.1.1
+**Date:** 1 December 2026
+**Commit state:** working tree with the v3 rebuild
 
-| Check | Command / method | Result |
+---
+
+## 1. Build and static checks
+
+| Check | Command | Result |
 |---|---|---|
-| TypeScript (strict, no emit) | `npx tsc --noEmit` | clean |
-| Production build | `npm run build` | compiled; 13 pages + 9 API route groups |
-| Every page serves | `curl` on `/ /store /circle /checkout /track /track?id=… /ops /dashboard /mailbox /login /impact /docs /copilot` | all `200` |
-| Order creation | `POST /api/orders` with a 2-member cart, coupon and tip | row created, totals + UPI shares computed server-side |
-| Order read | `GET /api/orders` (seeds 3 campus orders) | 3 active + 1 ready, stages derived from server time |
-| Payment mutation | `POST /api/orders/:id/pay` | member marked `paid`, `collected` updated |
-| Realtime stream | `curl -N /api/stream` | first SSE frame contains orders + ops aggregates |
-| Accounts | signup → session cookie → `GET /api/auth` | user returned; duplicate email rejected |
-| Email render + capture | place an order, `GET /api/mail` | receipt HTML stored, subject and pickup code present |
-| Invite QR | `GET /api/invite/BLCK-C3/qr` | `200 image/png` (2744 bytes) |
-| Deck generation | `python3 tools/build_deck.py` | 5 slides, notes on all five (117–130 words each) |
-| Deck layout | `python3 tools/preview_deck.py` | 5 renders, **no overflow detected** |
-| Visual check | Chromium at 1440×1000 via Playwright | landing, store, ops, track inspected; collisions found and fixed (overlapping hero chips, cropped map, dead seed orders) |
+| TypeScript | `npx tsc --noEmit` | **pass** (exit 0) |
+| Production build | `npm run build` | **pass** — 31 routes (18 pages, 12 API routes, plus not-found) |
+| Dependency audit | `npm audit` | **0 vulnerabilities** |
+| Next.js version | `next@15.5.29` | patched (was 15.5.6) |
+| postcss | override `8.5.34` | fixes GHSA-qx2v-qp2m-jg93 and related advisories |
 
-## Fixed during this pass
+Security notes: Next 15.5.6 carried the React Flight RCE (GHSA-9qr9-h5gf-34mp, CVSS 10) plus Server Components
+DoS/source-exposure advisories. Upgrading to 15.5.29 clears them. Next pins `postcss@8.4.31`, which carries the
+`</style>` XSS and sourceMappingURL file-read advisories; an npm `overrides` entry pins `postcss@8.5.34`.
 
-1. **Hero stat chips overlapped the live order card** — removed; the map and rider are all in the panel.
-2. **Map cropped the campus** — switched from `xMidYMid slice` to `meet`, removed the rider bar that covered the
-   hub marker.
-3. **Seeded orders aged out**, leaving the ops wall at 0 live after ~4 minutes. Seeded batches now roll forward
-   automatically.
-4. **Copy drift** — the landing page claimed 68% lower cost, 38-day payback and 855 meals. The model says 58%,
-   114 days and 750 meals. Copy corrected to the model; the deck uses the same figures.
-5. **Deck glyph reliability** — rupee/arrow/≥ characters replaced or moved to a sans face so the file does not
-   depend on a specific font's symbol coverage.
+## 2. Route smoke test
 
-## Not verified (state this honestly)
+All returned HTTP 200 from the production server:
 
-- **Real email delivery.** No `RESEND_API_KEY` here, so sends report `simulated: true` and land in `/mailbox`.
-  The Resend request path is implemented and type-checked; no message reached a real inbox.
-- **Live Swiggy MCP.** No OAuth access token, so all calls ran the deterministic simulator. The JSON-RPC client is
-  real code but has not been exercised against `mcp.swiggy.com`.
-- **LLM phrasing.** No `OPENAI_API_KEY`; the rule-based planner answered every time.
-- **The PPTX in desktop PowerPoint / Google Slides.** No PowerPoint or LibreOffice in this environment. Layout was
-  checked with a custom geometry renderer and an overflow report, and the five preview PNGs were inspected. Open the
-  file once in your presenter's software before submitting.
-- **Cross-browser.** One Chromium build only.
-- **Phone widths.** Layout is responsive by construction but was not screenshotted below 936 px.
-- **Vercel hosting.** No Vercel token in this environment, so the deployment itself is untested. On Vercel the JSON
-  database is written to `/tmp` and is best-effort; use a hosted database for anything longer than a demo.
+```
+/            /store        /store/r1     /collections/bestsellers
+/search      /checkout     /track        /account
+/dashboard   /ops          /admin        /impact
+/docs        /mailbox      /login        /api/search?q=momos
+/api/stats   /api/orders   /api/stream   /deck/index.html
+```
 
-## Reproduce the checks
+## 3. Catalogue and discovery
+
+- 12 kitchens, 72 dishes, 19 photographs in `public/food`.
+- Zero broken images across `/store`, `/store/r1`, `/search`, `/collections/*` (checked in a real browser by
+  enumerating `document.images` and testing `naturalWidth`).
+- Search: `biryani` returns 14 ranked results (12 dishes, 2 kitchens); `momos` returns dish + kitchen hits.
+- Filters: category chips, pure-veg toggle, sort by rating/ETA/cost, in-menu search, bestseller/veg/budget tabs.
+- Quantity caps: cart clamps to each dish's `maxQty`; `/api/orders` clamps again to 20.
+
+## 4. End-to-end flow (curl + browser)
+
+| Step | How | Result |
+|---|---|---|
+| Create order | `POST /api/orders` with 3 lines | 200, order id + code, server-calculated total |
+| SSE frame | `GET /api/stream` | snapshot includes the new order and ops totals |
+| Payment | `POST /api/orders/[id]/pay` | member share marked `paid`, `settled` increases |
+| Auth | login as demo student | 200, `sc_session` cookie set |
+| Session | `GET /api/auth` | returns the user |
+| Duplicate signup | same email twice | 400 with a clear error |
+| Receipt | `/api/mail` | HTML receipt present; `simulated: true` without a key |
+| QR invite | `/api/invite/BLCK-C3/qr` | `image/png` |
+| Analytics | `/api/stats` | totals, stage funnel, kitchen table, buckets |
+
+## 5. Deck
+
+- `python3 tools/build_deck.py` → 5 slides.
+- `python3 tools/preview_deck.py` → **no overflow detected**, all five PNGs rendered.
+- Speaker notes present on all five slides (134 / 138 / 133 / 131 / 138 words).
+- Photos and screenshots embedded; rupee glyph moved to sans where the serif face lacked it.
+- Animated deck (`deliverables/circles-deck/index.html`): 5 slides, arrow/space/Home/End navigation, autoplay,
+  counters, 0 broken assets, verified in a real browser.
+
+## 6. Dashboards
+
+- `/account` signed in as `arjun@campus.edu`: live orders, three seeded past orders, saved dishes, addresses,
+  payments, notification settings.
+- `/ops`: fleet map, hub load, coalesced prep list, live SSE updates.
+- `/admin`: KPI row, 20-minute volume series, stage funnel, kitchen performance, top dishes, hub load, live feed,
+  JSON export. Values move when a new order is placed.
+- `/dashboard`: circle streak, savings, order habits.
+
+## 7. Not verified (limits you should know)
+
+- **Real Resend delivery** — no API key in this environment; the same HTML is captured in `/mailbox`.
+- **Live Swiggy MCP** — no OAuth token; the client runs its deterministic simulator and labels itself `simulate`.
+- **LLM phrasing** — no `OPENAI_API_KEY`; the copilot falls back to rules-based answers with the same numbers.
+- **PowerPoint rendering** — no PowerPoint or LibreOffice here. The deck is validated with a custom Pillow
+  renderer that mirrors geometry, fills and text metrics; open it once in PowerPoint before submitting.
+- **Mobile on physical devices** — responsive CSS was written and checked at desktop widths only.
+- **Deployment** — no Vercel token or Git remote in this environment; `vercel.json` and the Dockerfile are
+  provided and reviewed but not deployed here.
+- **Load/performance** — no concurrency testing; the JSON store is single-process by design.
+
+## 8. Reproduce
 
 ```bash
-npm install
-npx tsc --noEmit
+npm ci
+npm run typecheck
 npm run build
-npm run start &                 # port 3000
-curl -s localhost:3000/api/orders | head -c 400
-curl -sN localhost:3000/api/stream | head -c 200
+npm run start            # :3000
+curl -s localhost:3000/api/stats | head -c 400
 python3 tools/build_deck.py && python3 tools/preview_deck.py
 ```

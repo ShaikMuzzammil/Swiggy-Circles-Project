@@ -16,9 +16,11 @@ export interface DB {
 // Vercel's filesystem is read-only outside /tmp, so the deployed demo writes
 // there and falls back to an in-memory store if even that is unavailable.
 // Local development keeps a real file in ./data (gitignored).
-const DIR = process.env.VERCEL
-  ? path.join("/tmp", "swiggy-circles")
-  : path.join(process.cwd(), "data");
+const DIR = process.env.SC_DB_DIR
+  ? process.env.SC_DB_DIR
+  : process.env.VERCEL
+    ? path.join("/tmp", "swiggy-circles")
+    : path.join(process.cwd(), "data");
 const FILE = path.join(DIR, "db.json");
 
 const EMPTY: DB = {

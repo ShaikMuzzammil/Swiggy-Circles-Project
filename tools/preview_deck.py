@@ -101,6 +101,22 @@ def render_slide(slide, index: int):
             d.line([(x, y), (x + w, y + h)], fill=col + (255,), width=2)
             continue
 
+        # pictures: crop to the shape's crop values, then cover the box
+        if kind == MSO_SHAPE_TYPE.PICTURE:
+            try:
+                from io import BytesIO
+                pic = Image.open(BytesIO(shape.image.blob)).convert("RGB")
+                cl, cr = shape.crop_left or 0, shape.crop_right or 0
+                ct, cb = shape.crop_top or 0, shape.crop_bottom or 0
+                iw, ih = pic.size
+                pic = pic.crop((int(iw * cl), int(ih * ct), int(iw * (1 - cr)), int(ih * (1 - cb))))
+                tw, th = max(1, int(w)), max(1, int(h))
+                pic = pic.resize((tw, th), Image.LANCZOS)
+                layer.paste(pic, (int(x), int(y)))
+            except Exception as exc:
+                WARNINGS.append(f"slide {index}: picture failed ({exc})")
+            continue
+
         fill = solid_color(shape)
         a = alpha_of(shape) if fill else 0
         outline = line_color(shape)

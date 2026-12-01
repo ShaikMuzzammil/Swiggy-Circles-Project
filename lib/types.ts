@@ -6,12 +6,23 @@ export interface MenuItem {
   id: string;
   name: string;
   price: number;
+  /** Compare-at price for the strike-through (optional). */
+  mrp?: number;
   diet: Diet;
   emoji: string;
   desc: string;
   bestseller?: boolean;
   prepMins: number;
   serves: number;
+  image: string;
+  /** Per-person cap, enforced in the UI and on the server. */
+  maxQty?: number;
+  tags?: string[];
+  calories?: number;
+  rating?: number;
+  spicy?: 0 | 1 | 2;
+  /** Sold-out items stay visible but cannot be added. */
+  soldOut?: boolean;
 }
 
 export interface Restaurant {
@@ -28,6 +39,21 @@ export interface Restaurant {
   lat: number;
   lng: number;
   menu: MenuItem[];
+  image: string;
+  offer?: string;
+  badge?: string;
+  vegOnly?: boolean;
+  lateNight?: boolean;
+  costForTwo?: number;
+  categories: string[];
+}
+
+export interface Collection {
+  slug: string;
+  title: string;
+  subtitle: string;
+  image: string;
+  kind: "bestseller" | "budget" | "late" | "veg" | "share" | "new";
 }
 
 export interface Member {

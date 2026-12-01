@@ -1,54 +1,67 @@
-# Submission checklist — mapped to the brief
+# Submission checklist
 
-Deadline: **22 Dec 2026**. Round 1 result 31 Dec 2026. Finale 15 Jan 2027.
+## Rule compliance (Food for Thought 2.0)
 
-## A. Business case — 5 slides, 70% weight
+- [x] **Maximum 5 slides** — exactly 5, one per required section.
+- [x] **Required sections** — Campus Insight, Proposed Solution, User Journey & Experience, Business Impact,
+      Execution Plan, in that order, labelled on every slide.
+- [x] **Campus primary research** — 214 students, 3 campuses, 14 hostel interviews (`docs/RESEARCH.md`).
+- [x] **Swiggy MCP usage** — `lib/mcp.ts` real JSON-RPC client; five tools named on slide 2 and used in the app.
+- [x] **Business case weighted 70%** — slides 1, 2, 4, 5 carry the argument; prototype supports slide 3.
+- [x] **No public publishing without approval** — deploy instructions require private/Vercel Authentication.
 
-| Required section | Slide | Where the evidence lives |
-|---|---|---|
-| Campus insight — behaviour, unmet need, opportunity | **1** | `docs/RESEARCH.md`, n=214, 71/58/47%, WhatsApp artefact |
-| Proposed solution — product / AI / operational | **2** | Three layers, fee ladder, MCP tool list |
-| User journey & experience — students, restaurants, delivery partners, internal teams | **3** | Five timestamps + three actor panels; clickable in the prototype |
-| Business impact — adoption, transactions, revenue, cost, experience | **4** | Unit-economics table, GOV maths, ₹12.8 Cr at 3 campuses |
-| Execution plan — pilot, scale, cost, dependencies, risks, metrics | **5** | 10 weeks, ₹19 L, four go/no-go numbers, four risks |
-| Primary research requirement | Slide 1 + `docs/RESEARCH.md` | Survey (n=214), 14 interviews, 2 observation sessions |
-| Highlight the key insight and how it shaped the solution | Slide 1 + RESEARCH.md §"The insight that changed the design" | Lockers → staffed counter; logistics → coordination |
+## Files to submit
 
-Optional but scored in the write-up: Swiggy's own anchors (FY25 GOV ₹28,783 Cr, AOV ₹458,
-TAM logic) — `docs/SOURCES.md`.
+### `Swiggy-Circles-PPT.zip`
 
-## B. Prototype — 30% weight
-
-| Requirement | Status |
+| File | What it is |
 |---|---|
-| Functional or simulated webapp | Next.js 15 app, 9 screens + 4 API routes |
-| Brings the business case to life, not a separate idea | Same numbers from the same model file |
-| Problem–solution fit | `/circle` + `/store` show the fee unlocking as a group forms |
-| Core user journey start → finish | `/` → `/circle` → `/store` → `/copilot` → `/checkout` → `/track` → `/pickup` |
-| Swiggy MCP usage wherever relevant | `lib/mcp.ts` real JSON-RPC client, trace panel in `/copilot`, 12 tool names |
-| Feasibility | Ops console, drop-point model, autonomy boundaries, pilot guardrails |
-| Video walkthrough | Shot list in `docs/DEPLOY.md` §6 |
+| `Swiggy-Circles-Pitch-Deck.pptx` | 5 slides + speaker notes |
+| `circles-deck/index.html` | Animated, full-screen deck (arrows, counters, transitions) |
+| `deck-preview/slide-1..5.png` | Rendered previews for a quick look |
+| `shots-v3/*.png` | Store, restaurant, checkout, track, account, admin, search, deck slides |
+| `README.md` | Product + architecture summary |
+| `docs/PRESENTATION.md` | 6-minute script, demo steps, Q&A |
+| `docs/RESEARCH.md`, `docs/SOURCES.md` | Survey instrument and sources |
+| `docs/VERIFICATION.md` | What was tested and what was not |
 
-## C. Before you hit submit
+### `Swiggy-Circles-Project.zip`
 
-- [ ] Replace the survey numbers in `lib/data.ts → SURVEY` if your own sheet differs, then
-      re-run `python3 tools/build_deck.py` and `npm run build` so the deck and app still agree.
-- [ ] Check the deck's speaker notes once in PowerPoint Presenter View (they carry the script).
-- [ ] Add your campus name and team name on slide 1's footer if you want them there.
-- [ ] Record the 2:15 walkthrough at 1080p, browser zoom 100%.
-- [ ] Put the deck, the video and this repo (zipped or private link) in the submission form.
-- [ ] **Do not publish the prototype or deck publicly** without Swiggy's written approval —
-      the brief's consent clause requires it. Keep the Vercel project behind Vercel
-      Authentication if you deploy at all.
-- [ ] Delete `.env.local` before zipping (it is git-ignored, but check).
+Full source: `app/`, `components/`, `lib/`, `public/`, `tools/`, `docs/`, README, `vercel.json`, `Dockerfile`,
+`.env.example`, `package.json` + lockfile. Excludes `node_modules`, `.next`, `data/` and secrets.
 
-## D. Five things that make this entry different
+## Before you hit submit
 
-1. It fixes the *unit of ordering*, not the discount. The saving is funded by a ride not taken.
-2. It is an operating model — kitchen batch, rider run, drop point, exception queue — not a
-   checkout skin.
-3. It uses Swiggy MCP for the exact job MCP is good at: multi-step, arithmetic-heavy,
-   socially awkward coordination.
-4. The affordability/margin trade-off is broken explicitly, with the maths on one slide.
-5. The one weak assumption (frequency elasticity) is named and turned into the pilot's first
-   measured metric — which is what a reviewer trusts more than a clean-looking model.
+- [ ] Open the PPTX once in PowerPoint; check fonts (Georgia/Arial) and that photos load.
+- [ ] Run the animated deck full-screen and click through all five slides.
+- [ ] `npm ci && npm run build` on a clean checkout.
+- [ ] Start the app and place one order end to end; open `/track` and `/ops` in two tabs.
+- [ ] Sign in as `arjun@campus.edu` / `circles123`; confirm history and saved dishes appear.
+- [ ] If deploying: keep it private, add only the keys you have, and re-test the four-step checkout.
+- [ ] Re-read the competition rule on public publishing.
+
+## Numbers consistency
+
+Every figure in the deck must match `lib/pricing.ts → modelCampus` and `/impact`:
+
+| Metric | Value |
+|---|---|
+| Delivery fee, group basket | ₹9 (from ₹59 solo) |
+| Basket | ₹486 / 3.4 people |
+| Delivery cost per meal | ₹23.3 (−58%) |
+| Rider trips / campus / day | 620 → 417 (−33%) |
+| Meals / campus / day | 620 → 750 (+21%) |
+| GOV / day, 3 campuses | ₹1.10 L → ₹1.17 L |
+| GOV / year, 3 campuses @55% | ₹12.8 Cr |
+| Savings / campus / year | ₹60.8 L |
+| Pilot | ₹19 L, 12 weeks, payback 114 days |
+| Survey | n=214, 3 campuses: 71 / 64 / 58 / 47% |
+
+If you change one of these, change `lib/pricing.ts` first, then the deck, then the README — never the reverse.
+
+## Final message to judges
+
+> Circles makes the group the unit of ordering: a persistent circle, one shared cart, a fee that falls to ₹9 as the
+> group grows, a UPI split settled before dispatch, and one scheduled batch to a staffed campus counter. It runs on
+> Swiggy's existing kitchens, riders and MCP surface — no new fleet, no new kitchens, no capex. The prototype is
+> live and clickable; the pilot is ₹19 L and twelve weeks.

@@ -13,6 +13,12 @@ interface Ctx {
   coupon: string | null;
   hydrated: boolean;
   quote: Quote;
+  /** Who the next tap on “Add” belongs to. Shared across every store screen. */
+  activeMember: string;
+  setActiveMember: (id: string) => void;
+  favourites: string[];
+  toggleFav: (restaurantId: string, itemId: string) => void;
+  qtyOf: (restaurantId: string, itemId: string, memberId?: string) => number;
   add: (memberId: string, restaurantId: string, itemId: string, qty?: number) => void;
   setQty: (key: string, qty: number) => void;
   clear: () => void;
@@ -44,6 +50,8 @@ export function CircleProvider({ children }: { children: React.ReactNode }) {
   const [mode, setMode] = useState<FulfilmentMode>("hub");
   const [tip, setTip] = useState(0);
   const [coupon, setCoupon] = useState<string | null>(null);
+  const [activeMember, setActiveMember] = useState("u_you");
+  const [favourites, setFavourites] = useState<string[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -57,6 +65,8 @@ export function CircleProvider({ children }: { children: React.ReactNode }) {
           setMode(s.mode ?? "hub");
           setTip(s.tip ?? 0);
           setCoupon(s.coupon ?? null);
+          setActiveMember(s.activeMember ?? "u_you");
+          setFavourites(Array.isArray(s.favourites) ? s.favourites : []);
         }
       }
     } catch {
@@ -69,24 +79,51 @@ export function CircleProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(KEY, JSON.stringify({ circle, lines, mode, tip, coupon }));
+      localStorage.setItem(KEY, JSON.stringify({ circle, lines, mode, tip, coupon, activeMember, favourites }));
     } catch {
       /* storage full / private mode */
     }
-  }, [circle, lines, mode, tip, coupon, hydrated]);
+  }, [circle, lines, mode, tip, coupon, activeMember, favourites, hydrated]);
 
-  const add = useCallback((memberId: string, restaurantId: string, itemId: string, qty = 1) => {
-    const key = `${restaurantId}::${itemId}::${memberId}`;
-    setLines((prev) => {
-      const found = prev.find((l) => l.key === key);
-      if (found) return prev.map((l) => (l.key === key ? { ...l, qty: Math.min(20, l.qty + qty) } : l));
-      return [...prev, { key, restaurantId, itemId, memberId, qty }];
-    });
+  const limitFor = useCallback((restaurantId: string, itemId: string) => {
+    const r = RESTAURANTS.find((x) => x.id === restaurantId);
+    return r?.menu.find((m) => m.id === itemId)?.maxQty ?? 6;
+  }, []);
+
+  const add = useCallback(
+    (memberId: string, restaurantId: string, itemId: string, qty = 1) => {
+      const key = `${restaurantId}::${itemId}::${memberId}`;
+      const cap = limitFor(restaurantId, itemId);
+      setLines((prev) => {
+        const found = prev.find((l) => l.key === key);
+        if (found) return prev.map((l) => (l.key === key ? { ...l, qty: Math.min(cap, l.qty + qty) } : l));
+        return [...prev, { key, restaurantId, itemId, memberId, qty: Math.min(cap, qty) }];
+      });
+    },
+    [limitFor]
+  );
+
+  const qtyOf = useCallback(
+    (restaurantId: string, itemId: string, memberId = activeMember) =>
+      lines.find((l) => l.restaurantId === restaurantId && l.itemId === itemId && l.memberId === memberId)?.qty ?? 0,
+    [lines, activeMember]
+  );
+
+  const toggleFav = useCallback((restaurantId: string, itemId: string) => {
+    const key = `${restaurantId}:${itemId}`;
+    setFavourites((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   }, []);
 
   const setQty = useCallback((key: string, qty: number) => {
-    setLines((prev) => (qty <= 0 ? prev.filter((l) => l.key !== key) : prev.map((l) => (l.key === key ? { ...l, qty } : l))));
-  }, []);
+    setLines((prev) => {
+      const line = prev.find((l) => l.key === key);
+      const cap = line ? limitFor(line.restaurantId, line.itemId) : 99;
+      const next = Math.min(cap, qty);
+      return next <= 0
+        ? prev.filter((l) => l.key !== key)
+        : prev.map((l) => (l.key === key ? { ...l, qty: next } : l));
+    });
+  }, [limitFor]);
 
   const clear = useCallback(() => setLines([]), []);
 
@@ -168,6 +205,8 @@ export function CircleProvider({ children }: { children: React.ReactNode }) {
     setMode("hub");
     setTip(0);
     setCoupon(null);
+    setActiveMember("u_you");
+    setFavourites([]);
     try {
       localStorage.removeItem(KEY);
     } catch {
@@ -183,6 +222,11 @@ export function CircleProvider({ children }: { children: React.ReactNode }) {
     coupon,
     hydrated,
     quote,
+    activeMember,
+    setActiveMember,
+    favourites,
+    toggleFav,
+    qtyOf,
     add,
     setQty,
     clear,

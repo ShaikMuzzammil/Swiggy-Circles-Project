@@ -6,6 +6,7 @@ import type { StoredOrder } from "./types";
 // tracker are populated the moment a judge opens the app. Created once, then
 // they age naturally through the state machine and disappear from "active".
 export function ensureSeedOrders() {
+  ensureHistoryOrders();
   const db = readDB();
   const seeds = db.orders.filter((o) => o.id.startsWith("CIR-SEED-"));
   if (seeds.length > 0) {
@@ -133,6 +134,82 @@ function makeSeed(o: {
   };
 }
 
+
+/**
+ * Signed-in demo students get a believable order history, so the account and
+ * circle dashboards are useful on first load instead of showing zeroes.
+ */
+export function ensureHistoryOrders() {
+  const db = readDB();
+  if (db.orders.some((o) => o.id.startsWith("CIR-HIST-"))) return;
+
+  const specs: {
+    id: string;
+    ageSec: number;
+    drop: [string, string];
+    restaurants: string[];
+    lines: [string, string, string, string, number, string, string, number][];
+    heads: number;
+    total: number;
+    saved: number;
+    rider: number;
+  }[] = [
+    {
+      id: "CIR-HIST-1",
+      ageSec: 3 * 86400,
+      drop: ["gate2", "Gate 2 — Nandhini Stores counter"],
+      restaurants: ["r1"],
+      lines: [
+        ["r1", "Ambur Star Biryani", "r1m1", "Ambur Chicken Biryani", 289, "Arjun R.", "u_demo_arjun", 1],
+        ["r1", "Ambur Star Biryani", "r1m2", "Mutton Biryani (half)", 349, "Priya", "u_priya", 1],
+        ["r1", "Ambur Star Biryani", "r1m6", "Raita + Salan combo", 59, "Arjun R.", "u_demo_arjun", 2],
+      ],
+      heads: 3,
+      total: 812,
+      saved: 168,
+      rider: 0,
+    },
+    {
+      id: "CIR-HIST-2",
+      ageSec: 6 * 86400,
+      drop: ["blockC", "Block C — Warden's mess porch"],
+      restaurants: ["r3"],
+      lines: [
+        ["r3", "Madras Fried Co.", "r3m1", "Crispy Chicken Burger", 179, "Arjun R.", "u_demo_arjun", 2],
+        ["r3", "Madras Fried Co.", "r3m2", "Peri Peri Fries (large)", 139, "Faiz", "u_faiz", 1],
+        ["r3", "Madras Fried Co.", "r3m5", "Cold Coffee Shake", 119, "Arjun R.", "u_demo_arjun", 1],
+      ],
+      heads: 2,
+      total: 514,
+      saved: 96,
+      rider: 1,
+    },
+    {
+      id: "CIR-HIST-3",
+      ageSec: 11 * 86400,
+      drop: ["library", "Library annexe — Chai kiosk"],
+      restaurants: ["r2"],
+      lines: [
+        ["r2", "Karpagambal Mess", "r2m1", "Full Meals (unlimited)", 180, "Arjun R.", "u_demo_arjun", 1],
+        ["r2", "Karpagambal Mess", "r2m2", "Ghee Podi Dosa", 120, "Meera", "u_meera", 2],
+        ["r2", "Karpagambal Mess", "r2m3", "Filter Coffee (tumbler)", 45, "Arjun R.", "u_demo_arjun", 2],
+      ],
+      heads: 4,
+      total: 730,
+      saved: 140,
+      rider: 2,
+    },
+  ];
+
+  const history = specs.map((s) => {
+    const o = makeSeed({ ...s, name: "Arjun R.", email: "arjun@campus.edu" });
+    return { ...o, userId: "u_demo_arjun", userName: "Arjun R." };
+  });
+
+  writeDB((d) => {
+    d.orders.push(...history);
+  });
+}
 
 /**
  * The demo must never look dead. Campus orders run on an 8x clock, so a seeded

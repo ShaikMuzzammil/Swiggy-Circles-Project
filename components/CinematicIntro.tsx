@@ -7,16 +7,19 @@ const SCENES = [
     kicker: "9:40 PM · Hostel Block C",
     line: "Four thousand eight hundred students.",
     sub: "One dinner rush. Thirty separate delivery apps open on thirty separate phones.",
+    image: "/food/hero-campus.jpg",
   },
   {
     kicker: "The same biryani",
     line: "Thirty riders. Thirty trips.",
     sub: "The kitchen cooks it thirty times, the gate receives it thirty times, and three friends still owe each other ₹180.",
+    image: "/food/biryani.jpg",
   },
   {
     kicker: "What if the campus ordered as one?",
     line: "One kitchen run. One rider. One bill.",
     sub: "A circle of friends, a shared cart, and a delivery fee that finally behaves like a group discount.",
+    image: "/food/hero-spread.jpg",
   },
 ];
 
@@ -43,7 +46,7 @@ export function CinematicIntro() {
   useEffect(() => {
     if (done || scene < 0) return;
     if (scene >= SCENES.length) return;
-    const t = setTimeout(() => setScene((s) => s + 1), 2100);
+    const t = setTimeout(() => setScene((s) => s + 1), 2600);
     return () => clearTimeout(t);
   }, [scene, done]);
 
@@ -86,6 +89,13 @@ export function CinematicIntro() {
             "radial-gradient(900px 600px at 70% 20%, rgba(255,106,0,0.22), transparent 60%), radial-gradient(700px 500px at 20% 80%, rgba(140,124,255,0.16), transparent 60%)",
         }}
       />
+      {s && (
+        <div key={`bg-${scene}`} className="absolute inset-0 fade-in">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={s.image} alt="" className="kenburns h-full w-full object-cover opacity-45" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#050507] via-[#050507]/75 to-[#050507]/25" />
+        </div>
+      )}
       <div className="grid-bg absolute inset-0 opacity-60" />
 
       {/* moving route lines */}
@@ -130,7 +140,7 @@ export function CinematicIntro() {
                 key={i}
                 className={`h-[2px] flex-1 overflow-hidden rounded-full ${i === scene ? "bg-white/20" : "bg-white/10"}`}
               >
-                {i === scene && <span className="intro-line block h-full w-full bg-[var(--color-brand)]" style={{ animationDuration: "2.1s" }} />}
+                {i === scene && <span className="intro-line block h-full w-full bg-[var(--color-brand)]" style={{ animationDuration: "2.6s" }} />}
                 {i < scene && <span className="block h-full w-full bg-white/70" />}
               </span>
             ))}

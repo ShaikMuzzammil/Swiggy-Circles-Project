@@ -8,24 +8,31 @@ import { useLive } from "@/lib/useLive";
 import { inr } from "@/lib/format";
 
 const NAV = [
-  { href: "/store", label: "Shared menu" },
+  { href: "/store", label: "Order food" },
+  { href: "/search", label: "Search" },
   { href: "/circle", label: "Circle" },
-  { href: "/copilot", label: "Copilot" },
   { href: "/track", label: "Live track" },
-  { href: "/dashboard", label: "My account" },
+  { href: "/account", label: "My account" },
+  { href: "/dashboard", label: "Circle insights" },
   { href: "/ops", label: "Ops wall" },
+  { href: "/admin", label: "Admin" },
   { href: "/impact", label: "Impact" },
   { href: "/mailbox", label: "Mailbox" },
 ];
 
 const SWATCHES = [
   { href: "/", label: "Home", hint: "the pitch in one screen" },
-  { href: "/store", label: "Order food", hint: "4 kitchens · shared cart" },
+  { href: "/store", label: "Order food", hint: "12 kitchens · 72 dishes · shared cart" },
+  { href: "/search", label: "Search everything", hint: "dishes, kitchens, cuisines, screens" },
+  { href: "/collections/bestsellers", label: "Bestsellers", hint: "what campus reorders" },
+  { href: "/collections/late-night", label: "Late night", hint: "open past midnight" },
   { href: "/circle", label: "Build a circle", hint: "invite floor-mates" },
-  { href: "/checkout", label: "Checkout", hint: "UPI split + coupons" },
+  { href: "/checkout", label: "Checkout", hint: "review → split → pay" },
   { href: "/track", label: "Track live", hint: "rider on the map" },
+  { href: "/account", label: "My account", hint: "orders, saved dishes, payments" },
+  { href: "/dashboard", label: "Circle insights", hint: "streak, savings, habits" },
   { href: "/ops", label: "Ops console", hint: "live kitchen + hub load" },
-  { href: "/dashboard", label: "My account", hint: "order history + savings" },
+  { href: "/admin", label: "Admin console", hint: "analytics, funnel, exports" },
   { href: "/mailbox", label: "Email outbox", hint: "every receipt, rendered" },
   { href: "/impact", label: "Business model", hint: "the numbers and sources" },
   { href: "/login", label: "Sign in", hint: "or use the demo student" },
@@ -39,6 +46,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<{ type: string; id: string; title: string; subtitle: string; image: string; href: string }[]>([]);
   const [user, setUser] = useState<{ name: string; streakDays: number } | null>(null);
   const isLanding = pathname === "/";
 
@@ -75,6 +83,21 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const filtered = SWATCHES.filter(
     (s) => s.label.toLowerCase().includes(query.toLowerCase()) || s.hint.toLowerCase().includes(query.toLowerCase())
   );
+
+  // Universal search: dishes and kitchens straight from the catalogue API.
+  useEffect(() => {
+    if (!palette || query.trim().length < 2) {
+      setHits([]);
+      return;
+    }
+    const t = setTimeout(() => {
+      fetch(`/api/search?q=${encodeURIComponent(query)}&limit=6`)
+        .then((r) => r.json())
+        .then((j) => setHits(j.results ?? []))
+        .catch(() => setHits([]));
+    }, 170);
+    return () => clearTimeout(t);
+  }, [query, palette]);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -202,6 +225,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <Link href="/impact" className="hover:text-white">Business model</Link>
               <Link href="/docs" className="hover:text-white">How it works</Link>
               <Link href="/ops" className="hover:text-white">Ops console</Link>
+              <Link href="/admin" className="hover:text-white">Admin analytics</Link>
               <Link href="/mailbox" className="hover:text-white">Email outbox</Link>
               <a href="/api/mcp" target="_blank" rel="noreferrer" className="hover:text-white">MCP status</a>
             </div>
@@ -222,14 +246,40 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && filtered[0]) go(filtered[0].href);
+                  if (e.key === "Enter") {
+                    if (hits[0]) go(hits[0].href);
+                    else if (filtered[0]) go(filtered[0].href);
+                  }
                 }}
-                placeholder="Search screens, actions, the model…"
+                placeholder="Search dishes, kitchens, screens…"
                 className="w-full bg-transparent text-[13.5px] outline-none placeholder:text-[var(--color-faint)]"
               />
               <kbd className="mono rounded border border-white/15 bg-black/30 px-1.5 py-0.5 text-[9.5px] text-[var(--color-soft)]">ESC</kbd>
             </div>
-            <div className="max-h-[320px] overflow-y-auto p-1.5">
+            <div className="max-h-[380px] overflow-y-auto p-1.5">
+              {hits.length > 0 && (
+                <p className="px-3 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[var(--color-faint)]">Dishes & kitchens</p>
+              )}
+              {hits.map((h) => (
+                <button
+                  key={h.type + h.id}
+                  onClick={() => go(h.href)}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/6"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={h.image} alt="" className="h-8 w-8 rounded-md object-cover" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12.5px] font-medium">{h.title}</span>
+                    <span className="block truncate text-[10px] text-[var(--color-faint)]">{h.subtitle}</span>
+                  </span>
+                  <span className="rounded border border-white/10 px-1 py-0.5 text-[8.5px] uppercase tracking-[0.08em] text-[var(--color-faint)]">
+                    {h.type === "dish" ? "dish" : "kitchen"}
+                  </span>
+                </button>
+              ))}
+              {hits.length > 0 && filtered.length > 0 && (
+                <p className="px-3 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[var(--color-faint)]">Screens</p>
+              )}
               {filtered.map((s) => (
                 <button
                   key={s.href}
@@ -240,7 +290,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   <span className="text-[11px] text-[var(--color-faint)]">{s.hint}</span>
                 </button>
               ))}
-              {filtered.length === 0 && <p className="px-3 py-6 text-center text-[12px] text-[var(--color-faint)]">Nothing matches that.</p>}
+              {filtered.length === 0 && hits.length === 0 && (
+                <p className="px-3 py-6 text-center text-[12px] text-[var(--color-faint)]">
+                  {query.length > 1 ? `No dish, kitchen or screen matches “${query}”.` : "Type to search the catalogue."}
+                </p>
+              )}
             </div>
           </div>
         </div>

@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { CinematicIntro } from "@/components/CinematicIntro";
 import { LiveOrderCard } from "@/components/LiveOrderCard";
-import { CAMPUS, SURVEY, ASSUMPTIONS } from "@/lib/data";
+import { CAMPUS, SURVEY, ASSUMPTIONS, RESTAURANTS, allMenuItems } from "@/lib/data";
 import { batchCostPerOrder, modelCampus } from "@/lib/pricing";
 import { inr } from "@/lib/format";
 
 const m = modelCampus({ campuses: 3, mealsPerDay: 620, adoption: 0.55 });
 const batch = batchCostPerOrder();
+const featured = allMenuItems()
+  .filter((i) => i.bestseller)
+  .sort((a, b) => b.price - a.price)
+  .slice(0, 4);
 
 export default function Landing() {
   return (
@@ -15,6 +19,9 @@ export default function Landing() {
 
       {/* ── HERO ─────────────────────────────────────────────────────────── */}
       <section className="relative overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/food/hero-spread.jpg" alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.16]" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#07070a]/40 via-[#07070a]/85 to-[#07070a]" />
         <div className="grid-bg pointer-events-none absolute inset-0" />
         <div className="pointer-events-none absolute -right-40 top-[-120px] h-[520px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(255,106,0,0.22),transparent_65%)]" />
         <div className="pointer-events-none absolute -left-24 top-40 h-[380px] w-[380px] rounded-full bg-[radial-gradient(circle,rgba(140,124,255,0.16),transparent_65%)]" />
@@ -71,6 +78,45 @@ export default function Landing() {
           <div className="fade-up relative mx-auto w-full max-w-[430px]" style={{ animationDelay: "140ms" }}>
             <LiveOrderCard />
           </div>
+        </div>
+      </section>
+
+      {/* ── TONIGHT&rsquo;S MENU ─────────────────────────────────────────────── */}
+      <section className="mx-auto w-full max-w-[1240px] px-4 pt-4 sm:px-6">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <div>
+            <p className="eyebrow">Live campus catalogue</p>
+            <h2 className="mt-1.5 text-[22px] font-bold tracking-[-0.035em]">Tonight across {RESTAURANTS.length} kitchens</h2>
+          </div>
+          <Link href="/store" className="btn btn-ghost btn-sm">
+            Open the full menu →
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {featured.map((d) => (
+            <Link
+              key={`${d.restaurantId}-${d.id}`}
+              href={`/store/${d.restaurantId}?item=${d.id}`}
+              className="group relative overflow-hidden rounded-2xl border border-white/8 bg-[#0f1016] transition hover:-translate-y-0.5 hover:border-white/22"
+            >
+              <div className="relative h-[132px] overflow-hidden">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={d.image} alt={d.name} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0f1016] to-transparent" />
+                <span className="absolute left-2 top-2 rounded bg-[#0b0c11]/80 px-1.5 py-0.5 text-[8.5px] font-bold uppercase tracking-[0.1em] text-[var(--color-brand2)] backdrop-blur">
+                  ★ Bestseller
+                </span>
+              </div>
+              <div className="p-3">
+                <p className="line-clamp-1 text-[12px] font-semibold">{d.name}</p>
+                <p className="mt-0.5 line-clamp-1 text-[9.5px] text-[var(--color-faint)]">{d.restaurantName}</p>
+                <div className="mt-1.5 flex items-center justify-between">
+                  <span className="tabular text-[12px] font-bold">{inr(d.price)}</span>
+                  <span className="text-[9px] text-[var(--color-mint)]">batch ready →</span>
+                </div>
+              </div>
+            </Link>
+          ))}
         </div>
       </section>
 
