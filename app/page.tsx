@@ -1,334 +1,279 @@
+"use client";
+
 import Link from "next/link";
-import { CinematicIntro } from "@/components/CinematicIntro";
+import { useEffect, useMemo, useState } from "react";
 import { NextRun } from "@/components/NextRun";
-import { LiveOrderCard } from "@/components/LiveOrderCard";
-import { CAMPUS, SURVEY, ASSUMPTIONS } from "@/lib/data";
-import { batchCostPerOrder, modelCampus } from "@/lib/pricing";
+import { RestaurantCard } from "@/components/RestaurantCard";
+import { useCircle } from "@/lib/store";
+import { useLive } from "@/lib/useLive";
+import { RESTAURANTS, DROP_POINTS } from "@/lib/data";
 import { inr } from "@/lib/format";
+import { LIMITS } from "@/lib/limits";
+import type { PublicOrder } from "@/lib/types";
 
-const m = modelCampus({ campuses: 3, mealsPerDay: 620, adoption: 0.55 });
-const batch = batchCostPerOrder();
-export default function Landing() {
+interface Me {
+  id: string;
+  name: string;
+  email: string;
+  room: string;
+  streakDays: number;
+  totalSaved: number;
+  ordersCount: number;
+}
+
+export default function HomePage() {
+  const { lines, quote, dropPoint } = useCircle();
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+
+  useEffect(() => {
+    fetch("/api/auth")
+      .then((r) => r.json())
+      .then((j) => setMe(j.user ?? null))
+      .catch(() => setMe(null));
+  }, []);
+
+  const { orders, pulse } = useLive("mine", { enabled: Boolean(me) });
+  const active = orders.filter((o) => o.stage !== "DELIVERED");
+  const current: PublicOrder | null = active[0] ?? orders[0] ?? null;
+
+  const kitchens = useMemo(() => RESTAURANTS.slice(0, 8), []);
+  const drop = DROP_POINTS.find((d) => d.id === dropPoint) ?? DROP_POINTS[0];
+
   return (
-    <div>
-      <CinematicIntro />
-
-      {/* ── HERO ─────────────────────────────────────────────────────────── */}
-      <section className="relative overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/food/hero-spread.jpg" alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.16]" />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#07070a]/40 via-[#07070a]/85 to-[#07070a]" />
-        <div className="grid-bg pointer-events-none absolute inset-0" />
-        <div className="pointer-events-none absolute -right-40 top-[-120px] h-[520px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(255,106,0,0.22),transparent_65%)]" />
-        <div className="pointer-events-none absolute -left-24 top-40 h-[380px] w-[380px] rounded-full bg-[radial-gradient(circle,rgba(140,124,255,0.16),transparent_65%)]" />
-
-        <div className="relative mx-auto grid w-full max-w-[1240px] items-center gap-14 px-4 pb-16 pt-14 sm:px-6 lg:grid-cols-[1.08fr_0.92fr] lg:pt-20">
-          <div className="fade-up">
+    <div className="mx-auto w-full max-w-[1240px] px-4 pb-16 sm:px-6">
+      {/* ── today ─────────────────────────────────────────────────────────── */}
+      <section className="grid gap-5 pt-6 lg:grid-cols-[1.25fr_0.75fr]">
+        <div className="panel-hot relative overflow-hidden p-6 sm:p-8">
+          <div className="grid-bg pointer-events-none absolute inset-0 opacity-30" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/food/hero-spread.jpg"
+            alt=""
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.12]"
+          />
+          <div className="relative">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="pill pill-brand">Food for Thought 2.0</span>
-              <span className="pill">Swiggy MCP</span>
-              <span className="pill pill-mint">
-                <span className="live-dot" /> live prototype
+              <span className="pill pill-brand">Campus runs</span>
+              <span className="pill">
+                <span className="live-dot" /> {pulse ? `${pulse.batches} runs moving` : "campus online"}
               </span>
+              {me && <span className="pill pill-mint">{me.streakDays}-day streak</span>}
             </div>
 
-            <h1 className="display mt-7 text-[clamp(2.9rem,5.7vw,4.9rem)]">
-              The campus
-              <br />
-              doesn&rsquo;t order
-              <br />
-              <span className="gradient-text">one meal at a time.</span>
+            <h1 className="display mt-5 text-[clamp(2.2rem,4.4vw,3.5rem)]">
+              {me ? (
+                <>
+                  Hi {me.name.split(" ")[0]}.<br />
+                  <span className="gradient-text">Order once. Pay once.</span>
+                </>
+              ) : (
+                <>
+                  One kitchen run
+                  <br />
+                  <span className="gradient-text">for the whole campus.</span>
+                </>
+              )}
             </h1>
 
-            <p className="mt-6 max-w-xl text-[15px] leading-relaxed text-[var(--color-soft)]">
-              Swiggy prices and designs for a single student. But hostels already order together — in WhatsApp, on one
-              person&rsquo;s card, with three friends owing him ₹180. <span className="font-semibold text-white">Circles</span>{" "}
-              makes the group the unit: one shared cart, one scheduled kitchen run, one rider, one drop point, and a bill
-              that splits itself over UPI.
+            <p className="mt-4 max-w-xl text-[13.5px] leading-relaxed text-[var(--color-soft)]">
+              Pick a time-limited campus run, fill your own cart and pay for exactly what you ordered. The batch shares
+              one rider, so the delivery fee drops — and a 4-digit OTP closes the handover at{" "}
+              <span className="text-white">{drop.name.split("—")[0].trim()}</span>.
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link href="/store" className="btn btn-primary btn-lg">
-                Order with your floor →
+            <div className="mt-6 flex flex-wrap items-center gap-2.5">
+              <Link href="/store" className="btn btn-primary">
+                {lines.length > 0 ? `Continue the cart · ${inr(quote.total)}` : "Start an order"}
               </Link>
-              <Link href="/ops" className="btn btn-ghost btn-lg">
-                Watch the live ops wall
-              </Link>
+              {current ? (
+                <Link href={`/track?id=${current.id}`} className="btn btn-ghost">
+                  Track {current.code} →
+                </Link>
+              ) : (
+                <Link href="/docs" className="btn btn-ghost">
+                  How a run works
+                </Link>
+              )}
+              {!me && (
+                <Link href="/login" className="btn btn-quiet">
+                  Sign in
+                </Link>
+              )}
             </div>
 
-            <div className="mt-5">
+            <div className="mt-6">
               <NextRun />
             </div>
+          </div>
+        </div>
 
-            <div className="mt-10 grid max-w-lg grid-cols-3 gap-5 border-t border-white/8 pt-6">
-              {[
-                { v: "₹9", l: "delivery on a circle", n: "vs ₹59 solo" },
-                { v: "3.4×", l: "basket size", n: "one kitchen run" },
-                { v: `${SURVEY.n}`, l: "students surveyed", n: `${SURVEY.campuses} campuses` },
-              ].map((s) => (
-                <div key={s.l}>
-                  <p className="tabular text-[26px] font-bold tracking-[-0.04em]">{s.v}</p>
-                  <p className="mt-1 text-[11px] font-medium text-white/80">{s.l}</p>
-                  <p className="text-[10.5px] text-[var(--color-faint)]">{s.n}</p>
-                </div>
-              ))}
+        {/* side: cart or sign-in */}
+        <div className="space-y-4">
+          <div className="panel p-5">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[var(--color-faint)]">Your order</p>
+              <span className="pill !text-[9.5px]">{quote.itemCount} items</span>
             </div>
+            <p className="mt-2 text-[17px] font-bold tracking-[-0.03em]">
+              {lines.length > 0 ? `${quote.uniqueItems} dishes, one payment` : "Nothing in the cart yet"}
+            </p>
+            <p className="text-[11px] text-[var(--color-soft)]">
+              Delivering to {drop.name.split("—")[0]} · {drop.walkMins} min walk
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-2 border-t border-white/8 pt-3 text-[10.5px]">
+              <div>
+                <p className="text-[var(--color-faint)]">Batch delivery</p>
+                <p className="mt-0.5 font-semibold text-[var(--color-mint)]">
+                  {quote.uniqueItems > 0 ? inr(quote.deliveryFee) : "—"}
+                </p>
+              </div>
+              <div>
+                <p className="text-[var(--color-faint)]">You save</p>
+                <p className="mt-0.5 font-semibold">{quote.uniqueItems > 0 ? inr(quote.saved) : "—"}</p>
+              </div>
+            </div>
+            <Link href={lines.length > 0 ? "/checkout" : "/store"} className="btn btn-ghost mt-4 w-full !py-2 text-[11.5px]">
+              {lines.length > 0 ? `Review & pay · ${inr(quote.total)}` : "Browse the menu"}
+            </Link>
           </div>
 
-          <div className="fade-up relative mx-auto w-full max-w-[430px]" style={{ animationDelay: "140ms" }}>
-            <LiveOrderCard />
-          </div>
+          {current ? (
+            <Link href={`/track?id=${current.id}`} className="panel block p-4 transition hover:border-white/25">
+              <div className="flex items-center justify-between">
+                <p className="text-[11.5px] font-semibold">{current.code} · {current.itemCount} items</p>
+                <span className="pill pill-mint !text-[9px]">{current.stage === "DELIVERED" ? "delivered" : "moving"}</span>
+              </div>
+              <p className="mt-1 text-[10.5px] text-[var(--color-soft)]">
+                {current.slotWindow ?? "Fastest run"} · paid {inr(current.total)}
+              </p>
+              <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-white/8">
+                <div className="h-full gradient-brand" style={{ width: `${Math.round(current.progress * 100)}%` }} />
+              </div>
+              <p className="mt-1.5 text-[10px] text-[var(--color-faint)]">
+                {current.stage === "DELIVERED" ? "Handover verified" : `${current.minutesLeft} min to the drop point`}
+              </p>
+            </Link>
+          ) : (
+            <div className="panel p-4">
+              <p className="text-[11.5px] font-semibold">No run open yet</p>
+              <p className="mt-1 text-[10.5px] leading-relaxed text-[var(--color-soft)]">
+                Add a dish, pick the run that suits you and pay for your own food. Nothing is shared with other students.
+              </p>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* ── TICKER ───────────────────────────────────────────────────────── */}
-      <section className="border-y border-white/8 bg-white/[0.02] py-3">
-        <div className="marquee-track">
-          {[0, 1].map((dup) => (
-            <div key={dup} className="flex shrink-0 items-center">
-              {[
-                "8 of 10 hostel students have ordered as a group in the last month",
-                "₹54 delivery fee on a ₹178 meal = 30% of the bill",
-                "3 rider trips become 1",
-                "one QR at the counter, five UPI transfers",
-                "hot food, not 40 minutes in traffic",
-                "Swiggy MCP: 20 commerce tools, OAuth 2.1",
-                "operating cost per meal drops 58%",
-              ].map((t, i) => (
-                <span key={i} className="flex items-center gap-4 px-6 text-[11.5px] text-[var(--color-soft)]">
-                  <span className="h-1 w-1 rounded-full bg-[var(--color-brand)]" />
-                  {t}
-                </span>
-              ))}
-            </div>
+      {/* ── campus pulse: counts only, never people ───────────────────────── */}
+      <section className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        {[
+          { k: "Runs moving", v: pulse?.batches ?? 0, n: "kitchen → counter" },
+          { k: "Servings in flight", v: pulse?.meals ?? 0, n: "across open runs" },
+          { k: "Partners on a run", v: pulse?.riders ?? 0, n: "one bag per run" },
+          { k: "Saved on fees", v: `₹${pulse?.saved ?? 0}`, n: "vs ordering alone" },
+        ].map((s) => (
+          <div key={s.k} className="panel p-3.5">
+            <p className="text-[9.5px] uppercase tracking-[0.14em] text-[var(--color-faint)]">{s.k}</p>
+            <p className="tabular mt-1.5 text-[22px] font-bold leading-none tracking-[-0.04em]">{s.v}</p>
+            <p className="mt-1 text-[9.5px] text-[var(--color-faint)]">{s.n}</p>
+          </div>
+        ))}
+      </section>
+
+      {/* ── how it works, in product terms ────────────────────────────────── */}
+      <section className="mt-10">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className="eyebrow">How a run works</p>
+            <h2 className="mt-1.5 text-[22px] font-bold tracking-[-0.035em]">Four taps from hungry to handed over.</h2>
+          </div>
+          <Link href="/docs" className="hidden text-[11.5px] font-semibold text-[var(--color-brand2)] sm:block">
+            Full walkthrough →
+          </Link>
+        </div>
+        <div className="mt-4 grid gap-2.5 md:grid-cols-4">
+          {[
+            { n: "1", t: "Pick a run", d: "A time window, a cut-off and an arrival clock. Late joins carry a priority fee.", href: "/store" },
+            { n: "2", t: "Fill your cart", d: "Personal caps per dish. No member list, no shared bill to chase.", href: "/store" },
+            { n: "3", t: "Pay once", d: "One UPI or card payment at checkout. The batch discount is applied automatically.", href: "/checkout" },
+            { n: "4", t: "Track and OTP", d: "Live rider GPS, chat, and a 4-digit OTP that closes the drop.", href: "/track" },
+          ].map((s) => (
+            <Link key={s.n} href={s.href} className="panel group p-4 transition hover:border-white/25">
+              <span className="mono text-[10px] text-[var(--color-brand2)]">0{s.n}</span>
+              <p className="mt-2 text-[13.5px] font-semibold">{s.t}</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-soft)]">{s.d}</p>
+              <span className="mt-3 inline-block text-[11px] text-white/50 transition group-hover:text-[var(--color-brand2)]">
+                Open →
+              </span>
+            </Link>
           ))}
         </div>
       </section>
 
-      {/* ── PROBLEM ──────────────────────────────────────────────────────── */}
-      <section className="mx-auto w-full max-w-[1240px] px-4 py-20 sm:px-6">
-        <div className="grid gap-12 lg:grid-cols-[1fr_1fr]">
+      {/* ── three apps ────────────────────────────────────────────────────── */}
+      <section className="mt-10">
+        <div className="flex items-end justify-between gap-3">
           <div>
-            <p className="eyebrow">Campus insight · n = {SURVEY.n}</p>
-            <h2 className="display mt-4 text-[clamp(2rem,3.6vw,3rem)]">
-              Students don&rsquo;t abandon the fee.
-              <br />
-              <span className="text-[var(--color-brand2)]">They abandon the asking.</span>
-            </h2>
-            <p className="mt-5 max-w-lg text-[14px] leading-relaxed text-[var(--color-soft)]">
-              We ran a walk-up survey and 14 hostel interviews across three campuses. The strongest finding was
-              uncomfortable: fee sensitivity is <em className="text-white not-italic font-semibold">social, not financial</em>.
-              Nobody wants to be the one who asks three friends for ₹180 — so the group order collapses, and everyone
-              orders alone (or skips dinner).
-            </p>
-
-            <div className="mt-8 space-y-3">
-              {SURVEY.quotes.slice(0, 2).map((q) => (
-                <blockquote key={q.text} className="panel p-4">
-                  <p className="text-[13px] leading-relaxed text-white/90">&ldquo;{q.text}&rdquo;</p>
-                  <footer className="mt-2 text-[10.5px] text-[var(--color-faint)]">— {q.who}</footer>
-                </blockquote>
-              ))}
-            </div>
-
-            <p className="mono mt-6 text-[10.5px] leading-relaxed text-[var(--color-faint)]">
-              INSTRUMENT & METHOD IN docs/RESEARCH.md · RAW SHEET IN docs/survey.csv
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            {SURVEY.findings.map((f, i) => (
-              <div key={f.label} className="panel p-5" style={{ animationDelay: `${i * 60}ms` }}>
-                <div className="flex items-end justify-between gap-4">
-                  <p className="max-w-[70%] text-[13.5px] font-medium leading-snug">{f.label}</p>
-                  <p className="tabular text-[30px] font-bold leading-none tracking-[-0.04em] text-[var(--color-brand2)]">
-                    {f.stat}%
-                  </p>
-                </div>
-                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/8">
-                  <div className="bar-fill h-full rounded-full gradient-brand" style={{ width: `${f.stat}%` }} />
-                </div>
-                <p className="mt-2 text-[10.5px] text-[var(--color-faint)]">{f.note}</p>
-              </div>
-            ))}
-            <div className="panel-hot p-5">
-              <p className="text-[11px] uppercase tracking-[0.16em] text-[var(--color-brand2)]">The wedge</p>
-              <p className="mt-2 text-[13px] leading-relaxed text-white/85">
-                A persistent Circle per floor removes the ask. The bill is split before the food arrives, so nobody is
-                ever owed money — and the delivery fee is earned down by the group, not charged to a person.
-              </p>
-            </div>
+            <p className="eyebrow">One platform, three apps</p>
+            <h2 className="mt-1.5 text-[22px] font-bold tracking-[-0.035em]">Customer, partner and control room.</h2>
           </div>
         </div>
-      </section>
-
-      {/* ── HOW IT WORKS ─────────────────────────────────────────────────── */}
-      <section className="border-y border-white/8 bg-white/[0.015] py-20">
-        <div className="mx-auto w-full max-w-[1240px] px-4 sm:px-6">
-          <div className="max-w-2xl">
-            <p className="eyebrow">The product</p>
-            <h2 className="display mt-4 text-[clamp(2rem,3.6vw,3rem)]">Four moves. One unbroken journey.</h2>
-            <p className="mt-4 text-[14px] leading-relaxed text-[var(--color-soft)]">
-              Every step below is built and clickable in this prototype — not a mock. The same order you place travels
-              through the server state machine, the SSE stream and the ops wall.
-            </p>
-          </div>
-
-          <div className="mt-12 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {[
-              {
-                n: "01",
-                t: "Circle up",
-                d: "A floor, a class, a lab group. One invite link, a join code, and a persistent circle with a streak. No group chat archaeology.",
-                href: "/circle",
-                cta: "Build one",
-                pill: "6 members · 6-day streak",
-              },
-              {
-                n: "02",
-                t: "Share one cart",
-                d: "Everyone adds their own food to one cart. The fee ladder unlocks as the circle grows; the Copilot negotiates the basket toward the cheapest tier.",
-                href: "/store",
-                cta: "Open the shared menu",
-                pill: "₹9 delivery unlocked",
-              },
-              {
-                n: "03",
-                t: "Split and schedule",
-                d: "UPI intent per member, paid before dispatch. One kitchen run is scheduled for the campus window — no on-demand rider per student.",
-                href: "/checkout",
-                cta: "See the split",
-                pill: "UPI split · GST-correct",
-              },
-              {
-                n: "04",
-                t: "Track one rider",
-                d: "A single rider carries the batch to a staffed partner counter. Live map, live stage, one pickup code, zero capex.",
-                href: "/track",
-                cta: "Watch it live",
-                pill: "live · SSE",
-              },
-            ].map((s) => (
-              <div key={s.n} className="panel group relative flex flex-col p-5 transition hover:border-white/20">
-                <div className="flex items-center justify-between">
-                  <span className="mono text-[11px] text-[var(--color-brand2)]">{s.n}</span>
-                  <span className="pill !text-[9.5px]">{s.pill}</span>
-                </div>
-                <h3 className="mt-6 text-[17px] font-bold tracking-[-0.02em]">{s.t}</h3>
-                <p className="mt-2 flex-1 text-[12.5px] leading-relaxed text-[var(--color-soft)]">{s.d}</p>
-                <Link href={s.href} className="mt-5 flex items-center gap-1 text-[11.5px] font-semibold text-white/85 transition group-hover:text-[var(--color-brand2)]">
-                  {s.cta} <span className="transition group-hover:translate-x-0.5">→</span>
-                </Link>
+        <div className="mt-4 grid gap-3 md:grid-cols-3">
+          {[
+            { t: "Customer app", d: "Menu, timed runs, direct payment, live tracking and OTP.", href: "/store", tag: "you are here" },
+            { t: "Partner app", d: "Claim a whole run, share GPS, verify the OTP at every drop.", href: "/delivery", tag: "riders" },
+            { t: "Admin console", d: "Every order, partner, email, price rule and settlement in one secure room.", href: "/admin", tag: "password" },
+          ].map((a) => (
+            <Link key={a.t} href={a.href} className="panel group p-4 transition hover:border-white/25">
+              <div className="flex items-center justify-between">
+                <p className="text-[13.5px] font-semibold">{a.t}</p>
+                <span className="pill !py-0.5 !text-[9px]">{a.tag}</span>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── ECONOMICS ────────────────────────────────────────────────────── */}
-      <section className="mx-auto w-full max-w-[1240px] px-4 py-20 sm:px-6">
-        <div className="grid gap-12 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
-          <div>
-            <p className="eyebrow">Unit economics</p>
-            <h2 className="display mt-4 text-[clamp(2rem,3.6vw,3rem)]">
-              The fee falls because
-              <br />
-              the trip disappears.
-            </h2>
-            <p className="mt-5 max-w-lg text-[14px] leading-relaxed text-[var(--color-soft)]">
-              On-demand delivery is priced per student. A scheduled batch run is priced per <em className="not-italic text-white">run</em>:
-              ₹{ASSUMPTIONS.batchRunCost} of rider time plus ₹{ASSUMPTIONS.dropPointCost} of counter handling, split across{" "}
-              {ASSUMPTIONS.batchOrdersPerRun} orders. That is ₹{batch} per order against ₹{ASSUMPTIONS.soloRiderCost} today.
-              The student sees ₹9; Swiggy keeps a viable contribution margin.
-            </p>
-
-            <div className="mt-8 space-y-5">
-              {[
-                { label: "Solo on-demand", value: ASSUMPTIONS.soloRiderCost, max: 60, tone: "bg-[var(--color-rose)]", note: "1 student · 1 rider · 11 km" },
-                { label: "Circle batch run", value: batch, max: 60, tone: "gradient-brand", note: `${ASSUMPTIONS.batchOrdersPerRun} orders · 1 rider · 1 counter` },
-              ].map((b) => (
-                <div key={b.label}>
-                  <div className="mb-1.5 flex items-baseline justify-between">
-                    <span className="text-[12.5px] font-medium">{b.label}</span>
-                    <span className="tabular text-[15px] font-bold">₹{b.value}</span>
-                  </div>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-white/8">
-                    <div className={`bar-fill h-full rounded-full ${b.tone}`} style={{ width: `${(b.value / b.max) * 100}%` }} />
-                  </div>
-                  <p className="mt-1 text-[10.5px] text-[var(--color-faint)]">{b.note}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3">
-              {[
-                { v: "58%", l: "lower delivery cost per meal" },
-                { v: `${m.govTotalCr} Cr`, l: "GOV / year at 3 campuses" },
-                { v: "114 days", l: "pilot payback" },
-              ].map((x) => (
-                <div key={x.l} className="panel p-4">
-                  <p className="tabular text-[22px] font-bold tracking-[-0.04em] text-[var(--color-mint)]">{x.v}</p>
-                  <p className="mt-1 text-[10.5px] leading-snug text-[var(--color-soft)]">{x.l}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="panel relative overflow-hidden p-6 sm:p-8">
-            <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--color-faint)]">Campus P&amp;L, one day</p>
-            <div className="mt-6 space-y-4">
-              {[
-                { k: "Meals served", a: "620", b: "750", note: "+21% meals, +38% within circles" },
-                { k: "Rider trips", a: "620", b: "417", note: "33% fewer trips" },
-                { k: "Delivery cost / meal", a: "₹55", b: `₹${(m.deliveryCostPerMeal).toFixed(0)}`, note: "same rider supply" },
-                { k: "GOV / day", a: inr(620 * ASSUMPTIONS.soloAov), b: inr(m.govPerDay), note: "+5.9% GOV per campus" },
-              ].map((r) => (
-                <div key={r.k} className="flex items-center justify-between border-b border-white/6 pb-3 last:border-0">
-                  <span className="text-[12px] text-[var(--color-soft)]">{r.k}</span>
-                  <div className="flex items-center gap-3">
-                    <span className="tabular text-[12px] text-white/40 line-through">{r.a}</span>
-                    <span className="text-white/25">→</span>
-                    <span className="tabular text-[14px] font-bold">{r.b}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="mt-6 rounded-2xl bg-[rgba(70,224,161,0.07)] p-4">
-              <p className="text-[11px] uppercase tracking-[0.16em] text-[var(--color-mint)]">Net effect</p>
-              <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/80">
-                ₹{m.savingPerCampusYear.toLocaleString("en-IN")} of delivery cost avoided per campus-year, while
-                serving 38% more meals from the same kitchens.
-              </p>
-            </div>
-            <Link href="/impact" className="mt-4 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--color-brand2)]">
-              Open the live model <span>→</span>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--color-soft)]">{a.d}</p>
+              <span className="mt-3 inline-block text-[11px] text-white/50 transition group-hover:text-[var(--color-brand2)]">Open →</span>
             </Link>
-          </div>
+          ))}
         </div>
       </section>
 
-      {/* ── CTA ──────────────────────────────────────────────────────────── */}
-      <section className="mx-auto w-full max-w-[1240px] px-4 py-24 sm:px-6">
-        <div className="panel-hot relative overflow-hidden p-8 text-center sm:p-14">
-          <div className="grid-bg absolute inset-0 opacity-40" />
-          <div className="relative">
-            <p className="eyebrow !text-[var(--color-brand2)]">Try the whole thing</p>
-            <h2 className="display mx-auto mt-5 max-w-3xl text-[clamp(2.2rem,4.6vw,3.8rem)]">
-              Place a real order in the prototype and watch every screen react.
-            </h2>
-            <p className="mx-auto mt-4 max-w-xl text-[13.5px] leading-relaxed text-[var(--color-soft)]">
-              The store, the split, the rider, the counter, the ops wall and the email receipt are all one system. Open
-              two tabs: one on the tracker, one on the ops wall.
-            </p>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Link href="/store" className="btn btn-primary btn-lg">Start an order</Link>
-              <Link href="/impact" className="btn btn-ghost btn-lg">Read the business case</Link>
-              <Link href="/docs" className="btn btn-ghost btn-lg">How it works</Link>
-            </div>
-            <p className="mono mt-8 text-[10px] uppercase tracking-[0.18em] text-white/30">
-              {CAMPUS.name} · {CAMPUS.students.toLocaleString("en-IN")} students · {CAMPUS.hostelStudents.toLocaleString("en-IN")} in hostels
-            </p>
+      {/* ── kitchens ──────────────────────────────────────────────────────── */}
+      <section className="mt-10">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className="eyebrow">Campus favourites</p>
+            <h2 className="mt-1.5 text-[22px] font-bold tracking-[-0.035em]">Eight kitchens, one prep list.</h2>
           </div>
+          <Link href="/store" className="text-[11.5px] font-semibold text-[var(--color-brand2)]">
+            All 12 kitchens →
+          </Link>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {kitchens.map((r) => (
+            <RestaurantCard key={r.id} restaurant={r} />
+          ))}
+        </div>
+      </section>
+
+      {/* ── privacy / limits ──────────────────────────────────────────────── */}
+      <section className="mt-10 grid gap-3 md:grid-cols-3">
+        <div className="panel p-4">
+          <p className="text-[12.5px] font-semibold">Only you see your order</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-soft)]">
+            The tracker is private to your account and your claimed rider. The campus feed shows counts — never who ordered what.
+          </p>
+        </div>
+        <div className="panel p-4">
+          <p className="text-[12.5px] font-semibold">One payer, no split</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-soft)]">
+            You pay for your own cart once. There is no group bill, no member list and no money owed to another student.
+          </p>
+        </div>
+        <div className="panel p-4">
+          <p className="text-[12.5px] font-semibold">Every run has a limit</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-soft)]">
+            {LIMITS.perItemQty} of a dish per order, {LIMITS.inFlightOrders} open runs, a 15-minute kitchen cut-off and a
+            hard close when the rider leaves.
+          </p>
         </div>
       </section>
     </div>

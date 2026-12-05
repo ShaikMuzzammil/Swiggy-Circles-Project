@@ -3,12 +3,11 @@
 ## Rule compliance (Food for Thought 2.0)
 
 - [x] **Maximum 5 slides** — exactly 5, one per required section.
-- [x] **Required sections** — Campus Insight, Proposed Solution, User Journey & Experience, Business Impact,
-      Execution Plan, in that order, labelled on every slide.
-- [x] **Campus primary research** — 214 students, 3 campuses, 14 hostel interviews (`docs/RESEARCH.md`).
-- [x] **Swiggy MCP usage** — `lib/mcp.ts` real JSON-RPC client; five tools named on slide 2 and used in the app.
-- [x] **Business case weighted 70%** — slides 1, 2, 4, 5 carry the argument; prototype supports slide 3.
-- [x] **No public publishing without approval** — deploy instructions require private/Vercel Authentication.
+- [x] **Required sections** — Campus Insight, Proposed Solution, Working Prototype, Business Impact, Execution Plan, in that order.
+- [x] **Campus primary research** — 214 students across 3 campuses, 14 hostel interviews (`docs/RESEARCH.md`).
+- [x] **Swiggy MCP usage** — real JSON-RPC client with a deterministic simulator when no token is present.
+- [x] **Business-weighted** — slides 1, 2, 4 and 5 carry the argument; slide 3 shows the working prototype.
+- [x] **No public publishing without approval** — deploy guide requires a private preview; the deck states it.
 
 ## Files to submit
 
@@ -16,52 +15,52 @@
 
 | File | What it is |
 |---|---|
-| `Swiggy-Circles-Pitch-Deck.pptx` | 5 slides + speaker notes |
-| `circles-deck/index.html` | Animated, full-screen deck (arrows, counters, transitions) |
-| `deck-preview/slide-1..5.png` | Rendered previews for a quick look |
-| `shots-v3/*.png` | Store, restaurant, checkout, track, account, admin, search, deck slides |
-| `README.md` | Product + architecture summary |
-| `docs/PRESENTATION.md` | 6-minute script, demo steps, Q&A |
+| `Swiggy-Circles-Pitch-Deck.pptx` | 5 slides with speaker notes |
+| `deck-preview/slide-1..5.png` | Rendered previews |
+| `README.md` | Product, architecture and API summary |
+| `docs/PRESENTATION.md` | Six-minute script, demo steps, Q&A |
 | `docs/RESEARCH.md`, `docs/SOURCES.md` | Survey instrument and sources |
 | `docs/VERIFICATION.md` | What was tested and what was not |
+| `docs/DEPLOY.md` | Production deployment guide |
 
 ### `Swiggy-Circles-Project.zip`
 
 Full source: `app/`, `components/`, `lib/`, `public/`, `tools/`, `docs/`, README, `vercel.json`, `Dockerfile`,
-`.env.example`, `package.json` + lockfile. Excludes `node_modules`, `.next`, `data/` and secrets.
+`.env.example`, `package.json` + lockfile. Excludes `node_modules`, `.next`, `data/`, `.env*`, archives and build caches.
 
 ## Before you hit submit
 
-- [ ] Open the PPTX once in PowerPoint; check fonts (Georgia/Arial) and that photos load.
-- [ ] Run the animated deck full-screen and click through all five slides.
+- [ ] Open the PPTX once in PowerPoint; confirm Georgia/Arial and the photos load.
 - [ ] `npm ci && npm run build` on a clean checkout.
-- [ ] Start the app and place one order end to end; open `/track` and `/ops` in two tabs.
-- [ ] Sign in as `arjun@campus.edu` / `circles123`; confirm history and saved dishes appear.
-- [ ] If deploying: keep it private, add only the keys you have, and re-test the four-step checkout.
+- [ ] Start the app: place one order, track it, then sign in to `/delivery` and complete the OTP.
+- [ ] Sign in as `arjun@campus.edu` / `circles123`; confirm history and saved dishes.
+- [ ] Check `/admin` with a changed `ADMIN_PASSWORD` on the deployed host.
+- [ ] If deploying: Postgres, `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, `DELIVERY_PIN`, verified Resend domain.
 - [ ] Re-read the competition rule on public publishing.
 
 ## Numbers consistency
 
-Every figure in the deck must match `lib/pricing.ts → modelCampus` and `/impact`:
+Every number in the deck is derived from the product model:
 
 | Metric | Value |
 |---|---|
-| Delivery fee, group basket | ₹9 (from ₹59 solo) |
-| Basket | ₹486 / 3.4 people |
-| Delivery cost per meal | ₹23.3 (−58%) |
-| Rider trips / campus / day | 620 → 417 (−33%) |
-| Meals / campus / day | 620 → 750 (+21%) |
-| GOV / day, 3 campuses | ₹1.10 L → ₹1.17 L |
-| GOV / year, 3 campuses @55% | ₹12.8 Cr |
-| Savings / campus / year | ₹60.8 L |
-| Pilot | ₹19 L, 12 weeks, payback 114 days |
-| Survey | n=214, 3 campuses: 71 / 64 / 58 / 47% |
+| Delivery fee | Door ₹59 · campus counter ₹29 · full basket ₹11 |
+| Unlocks | 3 dishes -₹4 · 6 dishes -₹6 · ₹499 -₹4 · ₹799 -₹4 |
+| Late fee | ₹25 only after the scheduled cut-off (express never) |
+| Rider run cost | ~₹70 for 8 orders + ₹7 counter + ₹5 support |
+| Delivery cost / meal | ~₹16 (from ₹55) |
+| Contribution / ₹250 order | ~₹62 |
+| Rider trips | 620 → ~78 runs per campus/day |
+| Pilot | ₹19 L · 12 weeks · 3 campuses |
+| Payback | under 6 months at 30% adoption |
+| Survey | n=214, 3 campuses: 71% / 64% / 58% |
 
-If you change one of these, change `lib/pricing.ts` first, then the deck, then the README — never the reverse.
+If a number changes, change `lib/pricing.ts` first, then the deck, then the README — never the reverse.
 
 ## Final message to judges
 
-> Circles makes the group the unit of ordering: a persistent circle, one shared cart, a fee that falls to ₹9 as the
-> group grows, a UPI split settled before dispatch, and one scheduled batch to a staffed campus counter. It runs on
-> Swiggy's existing kitchens, riders and MCP surface — no new fleet, no new kitchens, no capex. The prototype is
-> live and clickable; the pilot is ₹19 L and twelve weeks.
+> Circles makes the **run** the unit of ordering: a personal cart inside a time-limited kitchen pass, one direct
+> payment per student, one rider for the batch, and an OTP that closes each handover. The fee falls because the
+> rider is shared — ₹59 at the door, ₹29 at a campus counter, as low as ₹11 for a full basket. It runs on Swiggy's
+> existing kitchens, riders and MCP surface: no new fleet, no new kitchens, no capex. The prototype is live and
+> clickable; the pilot is ₹19 L and twelve weeks.

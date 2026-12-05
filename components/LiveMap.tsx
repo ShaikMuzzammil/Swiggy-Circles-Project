@@ -143,7 +143,7 @@ export function LiveMap({
         </span>
         {order && (
           <span className="pill pill-brand !bg-black/60 !backdrop-blur-md">
-            {order.stage === "READY" ? "Arrived" : `${order.minutesLeft} min out`}
+            {order.stage === "DELIVERED" ? "Delivered" : `${order.minutesLeft} min out`}
           </span>
         )}
       </div>

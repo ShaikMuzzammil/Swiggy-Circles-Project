@@ -1,4 +1,11 @@
 // Domain types for the Swiggy Circles prototype.
+//
+// Three apps, one domain:
+//   • customer  — a personal cart placed into a time-limited campus run
+//   • delivery  — a partner claims a whole run and hands each order over by OTP
+//   • admin     — the password-gated control room
+//
+// There is no shared bill anywhere in this file. One order = one payer.
 
 export type Diet = "veg" | "nonveg" | "egg";
 
@@ -56,35 +63,15 @@ export interface Collection {
   kind: "bestseller" | "budget" | "late" | "veg" | "share" | "new";
 }
 
-export interface Member {
-  id: string;
-  name: string;
-  initials: string;
-  room: string;
-  tint: string;
-  isYou?: boolean;
-}
-
+/** One person's cart line. No member id: a cart belongs to its account. */
 export interface CartLine {
   key: string;
   restaurantId: string;
   itemId: string;
-  memberId: string;
   qty: number;
 }
 
 export type FulfilmentMode = "hub" | "door";
-
-export interface Circle {
-  id: string;
-  name: string;
-  campus: string;
-  dropPoint: string;
-  joinCode: string;
-  streakDays: number;
-  members: Member[];
-  window: { cutoffISO: string; dispatchISO: string; arriveISO: string };
-}
 
 export interface Quote {
   itemTotal: number;
@@ -94,21 +81,17 @@ export interface Quote {
   gst: number;
   tip: number;
   discount: number;
+  /** Charged only when the chosen run has passed its cut-off. */
+  lateFee: number;
   total: number;
-  headcount: number;
   uniqueItems: number;
+  itemCount: number;
+  /** How many orders are already in the chosen run. Display only. */
+  batchSize: number;
   unlocks: { label: string; off: number; done: boolean }[];
-  soloComparison: { orders: number; fees: number; total: number; saved: number };
-  perMember: {
-    memberId: string;
-    name: string;
-    items: number;
-    itemCount: number;
-    shareFee: number;
-    platformFee: number;
-    tip: number;
-    total: number;
-  }[];
+  /** What the same basket would cost as a single, unscheduled order. */
+  soloTotal: number;
+  saved: number;
   opsCost: { soloPerOrder: number; batchPerOrder: number; savedPerOrder: number };
 }
 
@@ -121,8 +104,8 @@ export type OrderStage =
   | "RIDER_ASSIGNED"
   | "PICKED_UP"
   | "EN_ROUTE"
-  | "AT_HUB"
-  | "READY";
+  | "AT_DROP"
+  | "DELIVERED";
 
 export interface StoredUser {
   id: string;
@@ -139,8 +122,6 @@ export interface StoredUser {
 }
 
 export interface OrderLine {
-  memberId: string;
-  memberName: string;
   restaurantId: string;
   restaurantName: string;
   itemId: string;
@@ -149,14 +130,13 @@ export interface OrderLine {
   price: number;
 }
 
-export interface Payment {
-  memberId: string;
-  name: string;
+/** A single payment record. There is exactly one per order. */
+export interface PaymentRecord {
+  method: string;
+  status: "paid" | "pending" | "refunded";
   amount: number;
-  status: "paid" | "pending" | "expired";
-  vpa: string;
-  paidAt?: string;
-  expiredAt?: string;
+  at?: string;
+  ref: string;
 }
 
 export interface StoredOrder {
@@ -170,32 +150,72 @@ export interface StoredOrder {
   dropPointName: string;
   restaurantIds: string[];
   lines: OrderLine[];
+  itemTotal: number;
+  deliveryFee: number;
+  platformFee: number;
+  gst: number;
+  discount: number;
+  tip: number;
+  lateFee: number;
   total: number;
-  yourShare: number;
   saved: number;
+  /** People the food serves (sum of item serves), not payers. */
   headcount: number;
   itemCount: number;
-  payments: Payment[];
+  payment: PaymentRecord;
   createdAt: string;
   etaISO: string;
   rider: { id: string; name: string; rating: number; vehicle: string; phone: string };
+  /** The partner who claimed this run. Absent until claimed. */
+  partnerId?: string;
+  partnerName?: string;
+  acceptedAt?: string;
+  /** 4-digit handover code; the rider types it to close the drop. */
+  handoverOtp: string;
   emailStatus: { ok: boolean; simulated: boolean; to: string; error?: string };
   mcp: { mode: string; orderId: string; tools: string[] };
   note?: string;
-  /** Delivery window picked at checkout. */
   slotId?: string;
   slotLabel?: string;
   slotWindow?: string;
-  /** Scheduled dispatch time; the state machine starts here, not at checkout. */
   dispatchISO?: string;
-  /** UPI shares must settle by this instant or they expire. */
-  payByISO?: string;
-  paymentMailSent?: boolean;
-  pickupMailSent?: boolean;
-  stageMailChecked?: boolean;
+  deliveryMailSent?: boolean;
   cancelledAt?: string;
+  deliveredAt?: string;
   /** Ops can push an order forward from the admin console. */
   manualStage?: OrderStage;
+  /** Private bearer token: only the person who placed the order can reopen it. */
+  accessToken?: string;
+  /** Last known rider position pushed from the delivery app. */
+  riderLatOverride?: number;
+  riderLngOverride?: number;
+  locationAt?: string;
+}
+
+export interface DeliveryPartner {
+  id: string;
+  name: string;
+  phone: string;
+  vehicle: string;
+  zone: string;
+  rating: number;
+  deliveries: number;
+  earnings: number;
+  status: "available" | "on_run" | "offline";
+  lat: number;
+  lng: number;
+  salt: string;
+  hash: string;
+  createdAt: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  orderId: string;
+  from: "customer" | "rider";
+  name: string;
+  text: string;
+  at: string;
 }
 
 export interface MailRecord {
@@ -211,6 +231,15 @@ export interface MailRecord {
   orderId?: string;
 }
 
+export interface BatchInfo {
+  id: string;
+  size: number;
+  meals: number;
+  dispatchISO: string;
+  window: string;
+  partnerName?: string;
+}
+
 export interface PublicOrder extends StoredOrder {
   stage: OrderStage;
   stageIndex: number;
@@ -219,11 +248,6 @@ export interface PublicOrder extends StoredOrder {
   minutesLeft: number;
   riderLat: number;
   riderLng: number;
-  collected: number;
-  settled: number;
-  /** Seconds left for members to settle their shares (0 once expired/locked). */
-  paySecondsLeft: number;
-  pendingAmount: number;
-  expiredAmount: number;
   events: { at: string; stage: OrderStage; title: string; detail: string }[];
+  batch: BatchInfo;
 }

@@ -106,12 +106,12 @@ export async function runCopilot(
     suggestions = pickSuggestions(ctx, Math.max(2, Math.min(4, gap || 3)), wantsVeg ? (x) => x.diet === "veg" : undefined);
     if (gap > 0) {
       // Same ladder the checkout uses, so the agent can never quote a fee the app won't charge.
-      projectedFee = feeFor(ctx.mode, ctx.members, ctx.uniqueItems + gap, ctx.streak);
+      const addTotal = suggestions.reduce((s, x) => s + x.price, 0);
+      projectedFee = feeFor(ctx.mode, ctx.uniqueItems + gap, ctx.itemTotal + addTotal);
     }
   }
 
   const cheapest = suggestions.reduce((s, x) => s + x.price, 0);
-  const perHead = ctx.members > 0 ? cheapest / ctx.members : cheapest;
 
   let reply: string;
   if (wantsCoupon) {
@@ -120,9 +120,9 @@ export async function runCopilot(
         ? `CIRCLE60 is live on this cart: ₹60 off above ₹499, and the circle already clears the bar at ₹${Math.round(ctx.itemTotal)}. Apply it after the fee tier — coupons and group fees stack in that order, so you keep the tier discount.`
         : `CIRCLE60 needs ₹499 of food; you are ₹${Math.round(499 - ctx.itemTotal)} short. HOSTEL20 (20% up to ₹100) has no minimum issue but only fires on scheduled campus runs — which is exactly this order.`;
   } else if (gap === 0) {
-    reply = `Every fee tier is already unlocked — the circle pays ₹${ctx.deliveryFee} delivery across ${ctx.members} people, ₹${(ctx.deliveryFee / Math.max(1, ctx.members)).toFixed(0)} each. Best move now is to lock the window: the kitchen needs ${Math.max(12, ctx.uniqueItems * 2)} minutes for a ${ctx.uniqueItems}-dish batch.`;
+    reply = `Every fee tier is already unlocked — delivery on this basket is ₹${ctx.deliveryFee}. Best move now is to lock a run: the kitchen needs about ${Math.max(12, ctx.uniqueItems * 2)} minutes for a ${ctx.uniqueItems}-dish batch.`;
   } else {
-    reply = `${gap} more distinct dish${gap > 1 ? "es" : ""} and the circle drops into the lowest fee tier — ₹${projectedFee} delivery for ${ctx.members} people, ₹${(projectedFee / Math.max(1, ctx.members)).toFixed(0)} each. The ${suggestions.length} cheapest adds total ₹${cheapest} (₹${Math.round(perHead)} per head) and all travel in the same kitchen run.`;
+    reply = `${gap} more distinct dish${gap > 1 ? "es" : ""} and delivery drops to ₹${projectedFee}. The ${suggestions.length} cheapest adds total ₹${cheapest} and all travel in the same kitchen run. You still pay once, for your own cart.`;
   }
 
   const llm = await polish(reply, message, ctx, traces.length);

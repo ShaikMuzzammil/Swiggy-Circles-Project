@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin";
 import { dbBackend, dbReady, dbStatus, readDB } from "@/lib/db";
 import { emailProviderInfo } from "@/lib/email";
-import { publicOrder, opsSnapshot } from "@/lib/orders";
+import { batchInfo, publicOrder, opsSnapshot } from "@/lib/orders";
 import { ensureSeedOrders } from "@/lib/seed";
+import { ensurePartners, publicPartner } from "@/lib/delivery";
 import { DROP_POINTS } from "@/lib/data";
 import { pgConfigured, pgHealth } from "@/lib/pg";
 
@@ -16,18 +17,19 @@ export async function GET() {
   }
   await dbReady();
   ensureSeedOrders();
+  ensurePartners();
 
   const db = readDB();
   const orders = db.orders
     .slice()
     .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))
-    .map((o) => publicOrder(o));
+    .map((o) => publicOrder(o, Date.now(), batchInfo(db.orders, o.slotId ?? "now")));
 
   const gmv = orders.reduce((s, o) => s + o.total, 0);
-  const collected = orders.reduce((s, o) => s + o.collected, 0);
-  const pending = orders.reduce((s, o) => s + o.pendingAmount, 0);
-  const expired = orders.reduce((s, o) => s + o.expiredAmount, 0);
+  const paid = orders.filter((o) => o.payment.status === "paid").reduce((s, o) => s + o.total, 0);
+  const lateFees = orders.reduce((s, o) => s + o.lateFee, 0);
   const realMail = db.mail.filter((m) => !m.simulated && m.ok).length;
+  const now = Date.now();
 
   const users = db.users.map((u) => ({
     id: u.id,
@@ -41,6 +43,11 @@ export async function GET() {
     orders: db.orders.filter((o) => o.userId === u.id).length,
   }));
 
+  const partners = db.partners.map((p) => ({
+    ...publicPartner(p),
+    activeOrders: orders.filter((o) => o.partnerId === p.id && o.stage !== "DELIVERED" && !o.cancelledAt).length,
+  }));
+
   const health = pgConfigured() ? await pgHealth() : null;
 
   return NextResponse.json({
@@ -50,20 +57,23 @@ export async function GET() {
     settings: db.settings,
     totals: {
       orders: orders.length,
-      active: orders.filter((o) => o.stage !== "READY" && !o.cancelledAt).length,
-      ready: orders.filter((o) => o.stage === "READY").length,
+      active: orders.filter((o) => o.stage !== "DELIVERED" && !o.cancelledAt).length,
+      ready: orders.filter((o) => o.stage === "DELIVERED").length,
       cancelled: orders.filter((o) => o.cancelledAt).length,
       gmv: Math.round(gmv),
-      collected: Math.round(collected),
-      pending: Math.round(pending),
-      expired: Math.round(expired),
+      paid: Math.round(paid),
+      lateFees: Math.round(lateFees),
+      batches: new Set(orders.filter((o) => o.stage !== "DELIVERED" && !o.cancelledAt).map((o) => o.slotId)).size,
       users: users.length,
+      partners: partners.length,
+      partnersOnRun: partners.filter((p) => p.status === "on_run").length,
       mail: db.mail.length,
       realMail,
-      sessions: db.sessions.filter((s) => s.exp > Date.now()).length,
+      messages: db.messages.length,
+      sessions: db.sessions.filter((s) => s.exp > now).length,
     },
     ops: opsSnapshot(orders),
-    orders: orders.slice(0, 40).map((o) => ({
+    orders: orders.slice(0, 80).map((o) => ({
       id: o.id,
       code: o.code,
       user: o.userName,
@@ -72,13 +82,13 @@ export async function GET() {
       stageIndex: o.stageIndex,
       slot: o.slotWindow ?? "Fastest run",
       slotLabel: o.slotLabel ?? "Fastest run",
+      slotId: o.slotId ?? "now",
+      batchSize: o.batch.size,
       dispatchISO: o.dispatchISO ?? o.createdAt,
       etaISO: o.etaISO,
-      paySecondsLeft: o.paySecondsLeft,
       total: o.total,
-      collected: o.collected,
-      pendingAmount: o.pendingAmount,
-      expiredAmount: o.expiredAmount,
+      saved: o.saved,
+      lateFee: o.lateFee,
       headcount: o.headcount,
       itemCount: o.itemCount,
       dropPoint: o.dropPointName,
@@ -87,13 +97,21 @@ export async function GET() {
       emailSimulated: o.emailStatus?.simulated ?? true,
       emailError: o.emailStatus?.error,
       cancelledAt: o.cancelledAt,
+      deliveredAt: o.deliveredAt,
       createdAt: o.createdAt,
+      partnerId: o.partnerId,
+      partnerName: o.partnerName,
+      handoverOtp: o.handoverOtp,
       rider: o.rider,
       lines: o.lines,
-      payments: o.payments,
-      manualStage: o.manualStage,
+      payment: o.payment,
     })),
+    partners,
     mail: db.mail.slice(0, 60),
+    messages: db.messages
+      .slice()
+      .sort((a, b) => +new Date(b.at) - +new Date(a.at))
+      .slice(0, 80),
     users,
     counters: DROP_POINTS,
   });

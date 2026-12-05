@@ -1,73 +1,78 @@
 # Presentation guide
 
-Everything you need to present Swiggy Circles in six minutes and survive the Q&A.
+Six minutes, five slides, one live prototype. Every number here matches the app.
 
-- **Slide deck:** `deliverables/Swiggy-Circles-Pitch-Deck.pptx` (5 slides, speaker notes on every slide)
-- **Animated deck:** `deliverables/circles-deck/index.html` — open it, press `F` for fullscreen, `←`/`→` to move
+- **Deck:** `deliverables/Swiggy-Circles-Pitch-Deck.pptx` (5 slides, speaker notes on each)
 - **Live prototype:** `npm run start`, then open `/store`
-- **Demo student:** `arjun@campus.edu` / `circles123`
+- **Student demo:** `arjun@campus.edu` / `circles123`
+- **Partner demo:** `9000041122` / `rider123`
+- **Admin demo:** `/admin` · `circles2026`
 
 ---
 
-## The 6-minute run of show
+## Run of show
 
-| Time | Slide | Say this | Land this number |
+| Time | Slide | Message | Number to land |
 |---|---|---|---|
 | 0:00–1:00 | 1 · Campus insight | The behaviour, not the product | **71%** abandon at the fee screen |
-| 1:00–2:15 | 2 · Proposed solution | Four moves, one unit change | **₹59 → ₹9** |
-| 2:15–3:45 | 3 · Journey | Show the screens, then the split | **₹578 of ₹716 collected pre-dispatch** |
-| 3:45–5:00 | 4 · Business impact | Three numbers, one sensitivity | **₹12.8 Cr · ₹23.3 · 417** |
-| 5:00–6:00 | 5 · Execution | Small, measurable, gated | **₹19 L · 114 days** |
+| 1:00–2:15 | 2 · Proposed solution | Personal cart inside a timed run | **₹59 → ₹29 → ₹11** |
+| 2:15–3:45 | 3 · Working prototype | Three apps: customer, partner, admin | **8 stages · 4-digit OTP** |
+| 3:45–5:00 | 4 · Business impact | Batch cost, not subsidy | **₹16 vs ₹55 · ₹62 contribution** |
+| 5:00–6:00 | 5 · Execution | Small, measurable, gated | **₹19 L · 12 weeks** |
 
-If you have a live-demo slot, put 90 seconds of prototype **between slides 3 and 4** — it lands hardest right after the journey slide.
+If you get a live-demo slot, take 90 seconds after slide 3: place an order, claim it as a rider, close it with the OTP, then show the same order in admin.
 
 ---
 
 ## Slide 1 · Campus insight
 
-**Open with behaviour.** Four thousand eight hundred students, two thousand one hundred in hostels, and they already order together — in WhatsApp, on one person's card.
+**Open with behaviour.** 4,800 students, 2,100 in hostels, already ordering together — in WhatsApp, on one person's card, with friends settling up later.
 
-**Say:** "We surveyed 214 students across three campuses and interviewed fourteen hostel residents. Seventy-one percent have abandoned an order at the delivery-fee screen. Sixty-four percent say the food arrives lukewarm. But the finding that reframed the idea was this: 47 percent have chased a friend for a split bill in the last month."
+**Say:** "We surveyed 214 students across three campuses and interviewed fourteen hostel residents. Seventy-one percent have abandoned an order at the delivery-fee screen. Sixty-four percent say the food arrives lukewarm at least half the time. Fifty-eight percent ordered 'together' through WhatsApp last month. But the real cost is coordination: every group order needs a payer, a messenger and someone to chase."
 
-**Land:** "The fee is not the barrier. The asking is. So the wedge is not a discount — it is a unit change."
+**Land:** "The fee is the complaint. The unit of ordering is the problem."
 
-**If asked "is n=214 enough?"** It is not a national sample and we do not present it as one. It is enough to establish a behaviour worth piloting, and the pilot instruments 1,700 active orderers per campus.
+**If asked "is n=214 enough?"** It is not a national sample and we do not present it as one. It establishes a behaviour worth piloting; the pilot measures 1,700 active orderers per campus.
 
 ---
 
 ## Slide 2 · Proposed solution
 
-Walk the four cards left to right, then stop at the fee ladder.
+Walk the four cards, then stop at the fee ladder.
 
-**Say:** "One — a persistent circle per floor, with an invite code and a streak. Two — one shared cart where everyone adds their own food. Three — a UPI split authorised before dispatch. Four — a scheduled batch: one kitchen pass, one rider, one staffed counter."
+**Say:** "One — a personal cart. Your account, your dishes, your caps. No member list, no floor directory, no shared bill. Two — a time window: cut-off, dispatch, arrival, validated on the server from the run id. Three — one direct payment per order, priced on the server. Four — a 4-digit OTP that only the claimed rider can enter to close the handover."
 
-**The line that matters:** "The batch is the economics. The ladder is the interface. ₹59 solo, ₹32 at two members and four dishes, ₹9 when eight dishes and a five-day streak unlock the floor."
+**The line that matters:** "The batch does not split the bill. It shares the rider. Door delivery is ₹59, a campus counter is ₹29, a full basket is ₹11 — because one rider carries eight orders instead of one."
 
-**If asked "why would Swiggy discount?"** It is not a discount, it is a cost reduction passed through. One rider carries a batch of eight orders instead of one. ₹15.1 of rider cost per order versus ₹55.
+**On the late fee:** "Joining after the kitchen cut-off costs ₹25. It is not a penalty we want; it protects the batch from a late add. The express run is never late."
+
+**If asked "why would Swiggy discount?"** It is a cost reduction passed through. Rider cost per order falls from ₹55 solo to roughly ₹16 in a full run.
 
 ---
 
-## Slide 3 · Journey & experience
+## Slide 3 · Working prototype
 
-The three screenshots are the actual product, not mockups. Point at them.
+**Say:** "This is built, not mocked. The customer app has the catalogue, timed runs, a personal cart, checkout, live map, chat and OTP. The partner app is a separate surface: phone and PIN, an open-run pool, one-tap claim of a whole run, GPS, stages and OTP entry. The admin console is password-gated and controls orders, fleet, messages, receipts, the late fee and a global pause."
 
-**Say:** "Invite link, shared menu, split checkout, live track, pickup code. Every line in the cart keeps the name of the person who ordered it. Checkout is three steps: review, split, pay. Then one rider and eight server-owned stages streamed to every phone."
+**Slow down on the claim:** "A run belongs to one partner. The claim is atomic on the server — the moment Karthik takes it, it disappears from Divya's and Suresh's pools. No double pickup, no repeated run."
 
-**The moment to slow down on:** "This is the screen that kills the group chat. Five people, five shares, four already paid, and the order does not dispatch until the split settles. Nobody fronts ₹700 and nobody chases anybody."
+**Slow down on the OTP:** "The student sees four digits. The rider types them at the counter. A wrong OTP is rejected server-side; only then does the order become delivered and the receipt go out."
 
-**If asked "what if someone does not pay?"** Their lines are removed and the fee re-splits instantly; if the circle drops below the unlock tier, the fee steps back up before payment.
+**If asked "what is private?"** The public feed is aggregate counts only. A tracker needs the owner session, the claimed rider, an admin session or the private token. A partner sees only their claimed run.
 
 ---
 
 ## Slide 4 · Business impact
 
-Three numbers, in this order: GOV, cost per meal, trips.
+Three numbers, in this order: cost per meal, contribution per order, trips removed.
 
-**Say:** "Twelve point eight crore of annual GOV across three campuses at 55 percent adoption — up 5.9 percent because circles increase frequency from eight to eleven meals a month. Twenty-three point three rupees of delivery cost per meal, down 58 percent. And 620 rider trips a day becoming 417 — a third fewer trips for a fifth more meals."
+**Say:** "It costs about ₹55 to move one student's meal today. In a run, a rider carries eight personal orders for about ₹70, plus ₹7 for the staffed counter and ₹5 support — roughly ₹16 a meal, down 71 percent. The order is still a normal Swiggy order: a ₹250 basket, 20 percent commission, a ₹29 counter delivery fee, about ₹62 of contribution after the batch cost."
 
-**Then the sensitivity before they ask:** "At 35 percent adoption it is still twelve point five crore and payback inside six months. The model does not need optimistic behaviour."
+**Land the model:** "620 meals a day become about 78 rider runs instead of 620 trips. The pilot pays back inside six months even at 30 percent adoption."
 
-**If asked "where does ₹12.8 Cr come from?"** `lib/pricing.ts → modelCampus`, the same function that renders `/impact`. Every input is visible on that page.
+**If asked "where do the assumptions live?"** `lib/pricing.ts` and `lib/data.ts`; the deck and the product read the same numbers. The current `modelCampus` function is the campus model used for the pilot plan.
+
+**If asked "what about the late fee?"** It is priority-ops revenue, not a profit line. It exists to hold the cut-off so the kitchen can seal and dispatch on time.
 
 ---
 
@@ -75,51 +80,56 @@ Three numbers, in this order: GOV, cost per meal, trips.
 
 **Say:** "Nineteen lakh rupees, twelve weeks, three campuses. Six for counters and hosting, five for rider batch incentives, three for product and MCP integration, two and a half for research, two and a half contingency."
 
-**Land the gates:** "Week twelve has hard numbers: sixty percent fee acceptance, forty percent repeat circles, ninety-two percent on-time, cost per order at eighteen rupees or less, counter handoff under ninety seconds. If those hold, thirty campuses. If not, we learned it for nineteen lakh instead of a national rollout."
+**Land the gates:** "Week twelve must show 40 percent repeat runs, 92 percent on-time, 99 percent OTP success, cost per order at ₹18 or less, and a counter handoff under 90 seconds. If those hold, thirty campuses. If not, we learned it for nineteen lakh instead of a national rollout."
+
+**Close with the boundary:** "This stays a private preview until Swiggy gives written approval. No public launch, no live merchant integration without it."
 
 ---
 
 ## The 90-second live demo
 
-Open two tabs before you start: `/store` and `/ops`.
+Open `/store`, `/delivery` and `/admin` in three tabs before you start.
 
-1. **`/store`** — "Twelve kitchens, seventy-two dishes. Filter to pure veg, sort by fastest batch."
-2. **Open a dish** — "Portions, prep time, calories, a per-person limit."
-3. **Add as Priya, then as Faiz** — "Watch the fee ladder. ₹24 base, ₹32 at two, ₹9 once the circle and dish count unlock."
-4. **`/checkout`** — step through review → split → pay. "Each member authorises their own share."
-5. **Place the order** — pickup code and receipt appear in `/mailbox`.
-6. **`/track`** — "Eight stages, server-owned. The map is the rider's actual position along the route."
-7. **Switch to `/ops`** — "Same order. One prep list, hub load, fleet."
-8. **Tap Pay on a pending share** — "Every screen just changed, because they all read the same row."
-9. **`/admin`** — "GMV, funnel, kitchen performance — the order we just placed is already in it."
+1. **`/store`** — "Twelve kitchens, seventy-two dishes, veg filters, per-dish caps."
+2. **Open a dish** — "Portion, prep time, calories, a hard cap per order."
+3. **Add two dishes** — "The quote updates: item total, delivery, platform, GST. No member list anywhere."
+4. **`/checkout`** — pick a run. "Cut-off and late fee are explicit. One payment, one order."
+5. **Place it** — the order appears in `/track` with an OTP and a receipt in `/mailbox`.
+6. **`/track`** — "Eight server-owned stages, live rider position, chat, OTP."
+7. **`/delivery`** — sign in `9000041122` / `rider123`, claim the run. "It disappears for every other partner."
+8. **Advance to EN_ROUTE, then type the OTP** — "Wrong OTP rejected; correct OTP closes delivery and sends the receipt."
+9. **`/admin`** — "The same order, the fleet, the messages and the outbox, behind a password."
 
-If anything fails: the seeded campus orders keep the tracker and ops wall alive, and `/mailbox` proves email rendering without a key.
+If the network fails, the seeded live orders keep the tracker, partner pool and admin populated.
 
 ---
 
 ## Q&A bank
 
-**"Isn't this just a group order feature?"** A group order is a one-off cart share. Circles is a persistent unit with a ladder, a split that settles before dispatch, and a scheduled batch — three things Swiggy's on-demand flow cannot do without a new unit of ordering.
+**"Isn't this just a group order?"** No. There is no shared cart and no group payment. Each student has a personal cart and pays once, directly. The sharing is the run — a kitchen pass and a rider — not a bill.
 
-**"Why would students change behaviour?"** They already have the behaviour; 58 percent ordered "together" via WhatsApp last month. We are replacing the coordination cost, not inventing the demand.
+**"Why remove split payments?"** They create a payer, a chase and a data trail of who owes whom. Direct payment removes the social debt and the privacy exposure. The batch still lowers the fee, which was the real benefit.
 
-**"What stops Swiggy from copying it in a sprint?"** Nothing — and that is the point. It runs on their kitchens, riders and MCP surface. The defensible part is the campus operating model and the counter partnerships, which is why the pilot is the ask.
+**"Why would students change behaviour?"** They already coordinate in WhatsApp; we replace the coordination, not the demand.
 
-**"How is ₹9 sustainable?"** At eight orders per batch the rider cost per order is ₹15.1 and the counter costs ₹7, so ₹9 plus the platform fee and GST still contributes. The ladder floors at ₹9 only when the batch is full.
+**"What stops Swiggy from copying it?"** Nothing, and that is fine: it runs on their kitchens, riders and MCP surface. The defensible part is the campus operating model and counter partnerships, which is what the pilot buys.
 
-**"What about food quality with a batch?"** One kitchen pass, sealed and labelled per student, temperature-logged at pickup. Batch ETA is 34 minutes versus 52 solo because the route is one trip, not eight.
+**"How is ₹11 sustainable?"** At eight orders per run the rider cost is about ₹8.75 per order, plus ₹7 counter and ₹5 support. The ₹11 fee applies only to a full basket; the base counter fee is ₹29 and door delivery is ₹59.
 
-**"Regulatory / Swiggy approval?"** The prototype is a private preview; nothing is published publicly without written approval. No Swiggy trademark or asset is used beyond the concept framing.
+**"What happens if a rider never arrives?"** Admin can reassign, advance or cancel the order. The student keeps the tracker and receipt; the OTP is invalid until a claimed rider completes it.
 
-**"What did you actually build?"** Nineteen pages, thirteen API groups, a durable store, scrypt auth, SSE, search over 72 dishes, and four dashboards. The repo README maps every route.
+**"What about food quality in a batch?"** One kitchen pass, sealed and labelled per order, temperature noted at pickup. The batch ETA is 32–38 minutes because the route is one trip, not eight.
 
-**"What is not real?"** Payments and delivery are simulated. Email is real if a Resend key is present; otherwise it renders in the mailbox. MCP runs a deterministic simulator without a token. All three are labelled in the UI.
+**"Regulatory / Swiggy approval?"** Private preview only. Nothing is published publicly without written approval; no Swiggy asset is used beyond concept framing.
+
+**"What did you actually build?"** Three apps — customer, partner, admin — on one Next.js backend: scrypt auth, durable sessions, Postgres or JSON, SSE, 72 dishes, checkout, maps, chat, OTP, email outbox, CSV exports.
+
+**"What is not real?"** Payments and rider movement are simulated. Email is real with a Resend key, otherwise rendered in the outbox. MCP runs its deterministic simulator without a token. All labelled in the UI.
 
 ---
 
 ## Delivery notes
 
-- The deck is 16:9 and dark; present in a dim room and the photography carries it.
-- Speaker notes are in the PPTX (View → Notes Page) and are written to be said, not read.
-- The animated deck is the same content with counters, growing bars and transitions — use it if you want motion, the PPTX if the organisers require a file.
-- Never read a slide. Say the number, then say what it means.
+- 16:9, dark; present in a dim room.
+- Speaker notes are in the PPTX (View → Notes Page).
+- Never read a slide: say the number, then what it means.

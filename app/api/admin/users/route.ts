@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   if (!(await isAdmin())) return NextResponse.json({ error: "admin auth required" }, { status: 401 });
   await dbReady();
   const body = await req.json().catch(() => ({}));
-  const result = signup({
+  const result = await signup({
     name: String(body?.name ?? ""),
     email: String(body?.email ?? ""),
     phone: String(body?.phone ?? ""),

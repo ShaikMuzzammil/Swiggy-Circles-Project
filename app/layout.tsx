@@ -6,7 +6,7 @@ import { Shell } from "@/components/Shell";
 export const metadata: Metadata = {
   title: "Swiggy Circles — one kitchen run instead of thirty rider trips",
   description:
-    "A group cart, a scheduled batch run and a UPI split for Indian campuses. Built for Swiggy Food for Thought 2.0.",
+    "A personal cart inside a time-limited campus run. One direct payment, live tracking and OTP handover. Built for Swiggy Food for Thought 2.0.",
   applicationName: "Swiggy Circles",
   openGraph: {
     title: "Swiggy Circles",

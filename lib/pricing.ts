@@ -1,27 +1,32 @@
 import { ASSUMPTIONS, COUPONS, findItem } from "./data";
-import type { CartLine, Circle, FulfilmentMode, Quote } from "./types";
+import type { CartLine, FulfilmentMode, Quote } from "./types";
 
 // ─── The pricing engine ──────────────────────────────────────────────────────
-// One source of truth for the fee ladder. The deck, the copilot and the app all
-// read these functions, so the promise "₹9 delivery on a group basket" can
-// never drift away from the number on screen.
+// One order, one payer. The batch does not split the bill; it lowers the
+// delivery fee because the same rider carries every order in the run.
+//
+//   delivery = max(₹9, base − basket unlocks) + late fee (if the run is sealed)
+//
+// All of it is recomputed on the server when the order is placed, so the
+// number on screen and the number stored cannot drift.
 
-const BASE_FEE: Record<FulfilmentMode, number> = { hub: 24, door: 54 };
-const PLATFORM_FEE_PER_ORDER = 5;
+const BASE_FEE: Record<FulfilmentMode, number> = { hub: 29, door: 59 };
+const PLATFORM_FEE = 4;
 const GST_RATE = 0.05;
 export const FEE_FLOOR = 9;
+export const DEFAULT_LATE_FEE = 25;
 
-export function unlockLadder(heads: number, uniqueItems: number, streakDays: number) {
+export function unlockLadder(uniqueItems: number, itemTotal: number) {
   return [
-    { label: "2+ members in the circle", off: 6, done: heads >= 2 },
-    { label: "4+ members in the circle", off: 8, done: heads >= 4 },
-    { label: "8+ distinct dishes (one kitchen run)", off: 4, done: uniqueItems >= 8 },
-    { label: `${streakDays}-day circle streak (5+ unlocks)`, off: 4, done: streakDays >= 5 },
+    { label: "3+ distinct dishes in one run", off: 4, done: uniqueItems >= 3 },
+    { label: "6+ distinct dishes in one run", off: 6, done: uniqueItems >= 6 },
+    { label: `Basket over ₹499`, off: 4, done: itemTotal >= 499 },
+    { label: `Basket over ₹799`, off: 4, done: itemTotal >= 799 },
   ];
 }
 
-export function feeFor(mode: FulfilmentMode, heads: number, uniqueItems: number, streakDays: number) {
-  const off = unlockLadder(heads, uniqueItems, streakDays)
+export function feeFor(mode: FulfilmentMode, uniqueItems: number, itemTotal: number) {
+  const off = unlockLadder(uniqueItems, itemTotal)
     .filter((u) => u.done)
     .reduce((s, u) => s + u.off, 0);
   return Math.max(FEE_FLOOR, BASE_FEE[mode] - off);
@@ -37,87 +42,88 @@ export function couponDiscount(code: string | null | undefined, itemTotal: numbe
   return Math.round(Math.min(capped, itemTotal * 0.5) * 100) / 100;
 }
 
-export function buildQuote(
-  lines: CartLine[],
-  circle: Circle,
-  mode: FulfilmentMode,
-  tipPerMember = 0,
-  couponCode: string | null = null
-): Quote {
+export interface QuoteInput {
+  lines: CartLine[];
+  mode: FulfilmentMode;
+  tip?: number;
+  coupon?: string | null;
+  /** Non-zero when the selected run is past cut-off. */
+  lateFee?: number;
+  /** How many orders already sit in the run (display only). */
+  batchSize?: number;
+}
+
+export function buildQuote({
+  lines,
+  mode,
+  tip = 0,
+  coupon = null,
+  lateFee = 0,
+  batchSize = 1,
+}: QuoteInput): Quote {
   const priced = lines
     .map((l) => ({ ...l, item: findItem(l.restaurantId, l.itemId) }))
     .filter((l) => l.item);
 
   const itemTotal = priced.reduce((s, l) => s + l.item!.price * l.qty, 0);
   const uniqueItems = new Set(priced.map((l) => l.itemId)).size;
-  const perMemberItems = new Map<string, { total: number; count: number }>();
-  for (const l of priced) {
-    const cur = perMemberItems.get(l.memberId) ?? { total: 0, count: 0 };
-    cur.total += l.item!.price * l.qty;
-    cur.count += l.qty;
-    perMemberItems.set(l.memberId, cur);
+  const itemCount = priced.reduce((s, l) => s + l.qty, 0);
+  const deliveryBase = BASE_FEE[mode];
+
+  if (priced.length === 0) {
+    return {
+      itemTotal: 0,
+      deliveryFee: 0,
+      deliveryBase,
+      platformFee: 0,
+      gst: 0,
+      tip: 0,
+      discount: 0,
+      lateFee: 0,
+      total: 0,
+      uniqueItems: 0,
+      itemCount: 0,
+      batchSize,
+      unlocks: unlockLadder(0, 0),
+      soloTotal: 0,
+      saved: 0,
+      opsCost: {
+        soloPerOrder: ASSUMPTIONS.soloRiderCost,
+        batchPerOrder: batchCostPerOrder(),
+        savedPerOrder: Math.round((ASSUMPTIONS.soloRiderCost - batchCostPerOrder()) * 10) / 10,
+      },
+    };
   }
 
-  const payingMembers = [...perMemberItems.keys()];
-  const headcount = payingMembers.length;
-
-  const unlocks = unlockLadder(circle.members.length, uniqueItems, circle.streakDays);
-  const deliveryBase = BASE_FEE[mode];
-  const deliveryFee = feeFor(mode, circle.members.length, uniqueItems, circle.streakDays);
-
-  const platformFee = PLATFORM_FEE_PER_ORDER * Math.max(1, headcount);
-  const gst = Math.round((itemTotal + deliveryFee + platformFee) * GST_RATE * 100) / 100;
-  const tip = tipPerMember * Math.max(1, headcount);
-  const discount = couponDiscount(couponCode, itemTotal);
+  const unlocks = unlockLadder(uniqueItems, itemTotal);
+  const deliveryFee = feeFor(mode, uniqueItems, itemTotal);
+  const gst = Math.round((itemTotal + deliveryFee + lateFee + PLATFORM_FEE) * GST_RATE * 100) / 100;
+  const discount = couponDiscount(coupon, itemTotal);
   const total =
-    Math.round((itemTotal + deliveryFee + platformFee + gst + tip - discount) * 100) / 100;
+    Math.round((itemTotal + deliveryFee + lateFee + PLATFORM_FEE + gst + tip - discount) * 100) / 100;
 
-  const soloOrders = Math.max(1, headcount);
-  const soloFees = soloOrders * (BASE_FEE.door + PLATFORM_FEE_PER_ORDER);
+  // The counterfactual: this basket delivered on its own, at the door, with no
+  // run and no unlock. Used to show what the batch actually saved.
+  const soloFees = BASE_FEE.door + 5;
   const soloGst = Math.round((itemTotal + soloFees) * GST_RATE * 100) / 100;
   const soloTotal = Math.round((itemTotal + soloFees + soloGst) * 100) / 100;
-
-  const feeShare = headcount ? deliveryFee / headcount : 0;
-  const gstShare = headcount ? gst / headcount : 0;
-  const discountShare = headcount ? discount / headcount : 0;
-  const perMember = circle.members
-    .filter((m) => perMemberItems.has(m.id))
-    .map((m) => {
-      const b = perMemberItems.get(m.id)!;
-      return {
-        memberId: m.id,
-        name: m.name,
-        items: b.total,
-        itemCount: b.count,
-        shareFee: Math.round(feeShare * 100) / 100,
-        platformFee: PLATFORM_FEE_PER_ORDER,
-        tip: tipPerMember,
-        total:
-          Math.round(
-            (b.total + feeShare + PLATFORM_FEE_PER_ORDER + gstShare + tipPerMember - discountShare) * 100
-          ) / 100,
-      };
-    });
 
   return {
     itemTotal,
     deliveryFee,
     deliveryBase,
-    platformFee,
+    platformFee: PLATFORM_FEE,
     gst,
     tip,
     discount,
+    lateFee,
     total,
-    headcount,
     uniqueItems,
+    itemCount,
+    batchSize,
     unlocks,
-    soloComparison: {
-      orders: soloOrders,
-      fees: soloFees,
-      total: soloTotal,
-      saved: Math.round((soloTotal - total) * 100) / 100,
-    },
-    perMember,
+    soloTotal,
+    saved: Math.max(0, Math.round((soloTotal - total) * 100) / 100),
     opsCost: {
       soloPerOrder: ASSUMPTIONS.soloRiderCost,
       batchPerOrder: batchCostPerOrder(),

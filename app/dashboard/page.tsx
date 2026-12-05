@@ -20,7 +20,7 @@ interface User {
 
 export default function DashboardPage() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
-  const { orders, ops, connected } = useLive("mine", Boolean(user));
+  const { orders, pulse, connected } = useLive("mine", Boolean(user));
 
   useEffect(() => {
     fetch("/api/auth")
@@ -59,9 +59,11 @@ export default function DashboardPage() {
     );
   }
 
-  const live = orders.filter((o) => o.stage !== "READY");
-  const past = orders.filter((o) => o.stage === "READY");
-  const totalSaved = orders.reduce((s, o) => s + o.saved, 0) + user.totalSaved;
+  const live = orders.filter((o) => o.stage !== "DELIVERED");
+  const past = orders.filter((o) => o.stage === "DELIVERED");
+  // The account total already includes its orders; take the larger of the two so
+  // a refresh never double-counts savings.
+  const totalSaved = Math.max(user.totalSaved, orders.reduce((s, o) => s + o.saved, 0));
 
   return (
     <div className="mx-auto w-full max-w-[1240px] px-4 py-8 sm:px-6">
@@ -83,9 +85,9 @@ export default function DashboardPage() {
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         {[
           { k: "Saved with Circles", v: inr(totalSaved), n: "vs ordering alone", tone: "text-[var(--color-mint)]" },
-          { k: "Orders", v: Math.max(user.ordersCount, orders.length), n: "across your circles", tone: "" },
+          { k: "Orders", v: Math.max(user.ordersCount, orders.length), n: "all time", tone: "" },
           { k: "Streak", v: `${user.streakDays} days`, n: "5 unlocks ₹4 off", tone: "text-[var(--color-brand2)]" },
-          { k: "Live now", v: live.length, n: `${ops?.active ?? 0} on campus`, tone: "text-[var(--color-violet)]" },
+          { k: "Live now", v: live.length, n: `${pulse?.batches ?? 0} batches moving`, tone: "text-[var(--color-violet)]" },
         ].map((s) => (
           <div key={s.k} className="panel p-4">
             <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">{s.k}</p>
@@ -147,7 +149,7 @@ export default function DashboardPage() {
           <div className="panel-hot p-5">
             <p className="text-[10.5px] uppercase tracking-[0.18em] text-[var(--color-brand2)]">This month</p>
             <p className="tabular mt-3 text-[38px] font-bold leading-none tracking-[-0.05em]">{inr(totalSaved)}</p>
-            <p className="mt-1 text-[11.5px] text-[var(--color-soft)]">kept in your pocket by ordering with a circle</p>
+            <p className="mt-1 text-[11.5px] text-[var(--color-soft)]">kept in your pocket by joining a batch</p>
             <div className="mt-4 space-y-1.5 text-[10.5px]">
               <div className="flex justify-between"><span className="text-[var(--color-soft)]">Solo fees avoided</span><span className="tabular">{inr(totalSaved)}</span></div>
               <div className="flex justify-between"><span className="text-[var(--color-soft)]">Avg per order</span><span className="tabular">{inr(orders.length ? totalSaved / Math.max(1, orders.length) : 0)}</span></div>
@@ -159,10 +161,9 @@ export default function DashboardPage() {
             <p className="text-[11.5px] font-semibold">Quick actions</p>
             <div className="mt-3 grid gap-1.5">
               {[
-                { href: "/circle", t: "Invite the floor", d: "add members, unlock ₹9" },
-                { href: "/copilot", t: "Ask the copilot", d: "close the fee gap" },
-                { href: "/mailbox", t: "See your receipts", d: "rendered in-app" },
-                { href: "/ops", t: "Ops wall", d: "watch the campus" },
+                { href: "/track", t: "Track a run", d: "live rider, OTP, chat" },
+                { href: "/mailbox", t: "See your receipts", d: "everything we emailed you" },
+                { href: "/docs", t: "Help & limits", d: "windows, payments, pickup" },
               ].map((a) => (
                 <Link key={a.href} href={a.href} className="flex items-center justify-between rounded-lg bg-white/4 px-3 py-2 transition hover:bg-white/8">
                   <div>

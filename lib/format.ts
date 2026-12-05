@@ -26,5 +26,6 @@ export function clockTime(d: Date) {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
+    timeZone: "Asia/Kolkata",
   });
 }

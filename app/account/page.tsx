@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLive } from "@/lib/useLive";
 import { useCircle } from "@/lib/store";
 import { RESTAURANTS, DROP_POINTS } from "@/lib/data";
-import { Avatar, Progress, StatusPill } from "@/components/ui";
+import { Progress, StatusPill } from "@/components/ui";
 import { DishCard } from "@/components/DishCard";
 import { DishSheet } from "@/components/DishSheet";
 import { inr, clock } from "@/lib/format";
@@ -44,7 +44,7 @@ export default function AccountPage() {
   const [defaultPay, setDefaultPay] = useState("p1");
   const [notify, setNotify] = useState({ orders: true, digest: true, offers: false });
   const [sheet, setSheet] = useState<{ restaurantId: string; item: MenuItem } | null>(null);
-  const { favourites, circle } = useCircle();
+  const { favourites } = useCircle();
   const { orders, connected } = useLive("mine", Boolean(user));
 
   useEffect(() => {
@@ -77,7 +77,7 @@ export default function AccountPage() {
         <span className="mx-auto grid h-14 w-14 place-items-center rounded-full gradient-brand text-[22px]">◎</span>
         <h1 className="mt-6 text-[28px] font-bold tracking-[-0.04em]">Your food life, in one place.</h1>
         <p className="mt-2 text-[13px] leading-relaxed text-[var(--color-soft)]">
-          Orders, split bills, saved dishes and the circle streak. Sign in, or explore the demo student account.
+          Orders, saved dishes and the runs you have taken. Sign in, or explore the demo student account.
         </p>
         <div className="mt-6 flex justify-center gap-2">
           <Link href="/login" className="btn btn-primary">
@@ -91,8 +91,8 @@ export default function AccountPage() {
     );
   }
 
-  const live = orders.filter((o) => o.stage !== "READY");
-  const past = orders.filter((o) => o.stage === "READY");
+  const live = orders.filter((o) => o.stage !== "DELIVERED");
+  const past = orders.filter((o) => o.stage === "DELIVERED");
   const savedTotal = orders.reduce((s, o) => s + o.saved, 0) + user.totalSaved;
   const spend = orders.reduce((s, o) => s + o.total, 0);
 
@@ -143,7 +143,7 @@ export default function AccountPage() {
           {[
             { k: "Orders placed", v: orders.length + user.ordersCount, note: "all time" },
             { k: "Saved vs solo", v: inr(savedTotal), note: "fees + batching" },
-            { k: "Circle streak", v: `${user.streakDays} days`, note: circle.name },
+            { k: "Ordering streak", v: `${user.streakDays} days`, note: "consecutive campus runs" },
             { k: "Average spend", v: inr(orders.length ? spend / orders.length : 0), note: "per kitchen run" },
           ].map((s) => (
             <div key={s.k} className="rounded-xl border border-white/8 bg-black/20 p-3">
@@ -225,18 +225,13 @@ export default function AccountPage() {
 
             <div className="space-y-3">
               <div className="panel p-4">
-                <p className="text-[11px] font-semibold">Your circle</p>
-                <p className="mt-0.5 text-[10px] text-[var(--color-faint)]">{circle.name}</p>
-                <div className="mt-3 flex -space-x-1.5">
-                  {circle.members.map((m) => (
-                    <Avatar key={m.id} initials={m.initials} tint={m.tint} size={26} ring />
-                  ))}
-                </div>
+                <p className="text-[11px] font-semibold">Your ordering</p>
+                <p className="mt-0.5 text-[10px] text-[var(--color-faint)]">A.V.V. Chennai · Block C</p>
                 <p className="mt-3 text-[10.5px] leading-relaxed text-[var(--color-soft)]">
-                  {circle.members.length} members · {circle.streakDays}-day streak · ordering from {circle.dropPoint.split("—")[0]}
+                  {orders.length} runs in this browser · {user.streakDays}-day streak · every order paid once, directly.
                 </p>
-                <Link href="/circle" className="btn btn-ghost btn-sm mt-3 w-full">
-                  Manage circle
+                <Link href="/track" className="btn btn-ghost btn-sm mt-3 w-full">
+                  Open live tracking
                 </Link>
               </div>
 
@@ -263,8 +258,8 @@ export default function AccountPage() {
                   <Link href="/store" className="rounded-lg border border-white/8 px-3 py-2 text-[11px] hover:border-white/20">
                     Reorder the usual →
                   </Link>
-                  <Link href="/ops" className="rounded-lg border border-white/8 px-3 py-2 text-[11px] hover:border-white/20">
-                    Live ops wall →
+                  <Link href="/circle" className="rounded-lg border border-white/8 px-3 py-2 text-[11px] hover:border-white/20">
+                    Invite the floor →
                   </Link>
                   <Link href="/mailbox" className="rounded-lg border border-white/8 px-3 py-2 text-[11px] hover:border-white/20">
                     Email receipts →
@@ -342,10 +337,10 @@ export default function AccountPage() {
               </button>
             ))}
             <div className="panel p-4 sm:col-span-2">
-              <p className="text-[11px] font-semibold">How the split works</p>
+              <p className="text-[11px] font-semibold">How payment works</p>
               <p className="mt-1 text-[10.5px] leading-relaxed text-[var(--color-soft)]">
-                Every member authorises only their own share. The circle never needs one person to front the bill, and the
-                fee is split evenly across paying members.
+                One direct authorisation per order. You pay for your own cart at checkout; there is no group bill and no
+                money owed to another student.
               </p>
             </div>
           </div>

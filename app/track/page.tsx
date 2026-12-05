@@ -1,98 +1,173 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapLive } from "@/components/MapLive";
-import { Countdown } from "@/components/Countdown";
 import { useLive } from "@/lib/useLive";
 import { STAGES } from "@/lib/orders";
-import { Avatar, Progress, StatusPill } from "@/components/ui";
+import { Progress, StatusPill } from "@/components/ui";
 import { clock, inr } from "@/lib/format";
-import type { PublicOrder } from "@/lib/types";
+import type { ChatMessage, PublicOrder } from "@/lib/types";
+
+interface Me {
+  id: string;
+  name: string;
+}
+
+const TOKENS_KEY = "sc_order_tokens";
+
+function readTokens(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(TOKENS_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
 
 export default function TrackPage() {
   const [orderId, setOrderId] = useState<string | null>(null);
+  const [token, setToken] = useState<string | null>(null);
   const [picked, setPicked] = useState(false);
-  const { orders, connected } = useLive("all");
-  const [paying, setPaying] = useState<string | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
+  const [mine, setMine] = useState<PublicOrder[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const chatEnd = useRef<HTMLDivElement | null>(null);
+
+  const { orders, connected } = useLive("order", {
+    enabled: Boolean(orderId) && (Boolean(token) || Boolean(me)),
+    orderId,
+    token,
+  });
+  const order = useMemo(() => orders.find((o) => o.id === orderId) ?? null, [orders, orderId]);
 
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("id");
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get("id");
+    const t = q.get("token");
     setOrderId(id);
+    setToken(t);
     setPicked(true);
+    fetch("/api/auth")
+      .then((r) => r.json())
+      .then((j) => setMe(j.user ?? null))
+      .catch(() => setMe(null));
+    if (id && !t) {
+      const stored = readTokens()[id];
+      if (stored) setToken(stored);
+    }
   }, []);
 
-  const order: PublicOrder | null = useMemo(
-    () => orders.find((o) => o.id === orderId) ?? null,
-    [orders, orderId]
-  );
+  // Signed-in students can pick from their own runs. Never anyone else's.
+  useEffect(() => {
+    if (!me) return;
+    fetch("/api/orders?scope=mine")
+      .then((r) => r.json())
+      .then((j) => setMine((j.orders ?? []) as PublicOrder[]))
+      .catch(() => setMine([]));
+  }, [me, orderId]);
 
-  const active = orders.filter((o) => o.stage !== "READY").slice(0, 4);
+  // Chat: only between this order's owner and the assigned rider.
+  useEffect(() => {
+    if (!orderId) return;
+    let alive = true;
+    const load = () => {
+      const qs = new URLSearchParams({ orderId });
+      if (token) qs.set("token", token);
+      fetch(`/api/messages?${qs}`)
+        .then((r) => (r.ok ? r.json() : { messages: [] }))
+        .then((j) => alive && setMessages(j.messages ?? []))
+        .catch(() => {});
+    };
+    load();
+    const t = setInterval(load, 4000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [orderId, token]);
 
-  async function pay(memberId: string) {
-    if (!order) return;
-    setPaying(memberId);
+  useEffect(() => {
+    chatEnd.current?.scrollIntoView({ block: "nearest" });
+  }, [messages.length]);
+
+  async function send() {
+    if (!orderId || !draft.trim()) return;
+    setSending(true);
     try {
-      await fetch(`/api/orders/${order.id}/pay`, {
+      const res = await fetch("/api/messages", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ memberId }),
+        body: JSON.stringify({ orderId, token, text: draft }),
       });
+      const j = await res.json();
+      if (res.ok && j.message) {
+        setMessages((m) => [...m, j.message]);
+        setDraft("");
+      }
     } finally {
-      setPaying(null);
+      setSending(false);
     }
   }
 
   if (!picked) {
-    return <div className="mx-auto max-w-[1240px] px-6 py-20 text-[13px] text-[var(--color-soft)]">Loading the live feed…</div>;
+    return <div className="mx-auto max-w-[1240px] px-6 py-20 text-[13px] text-[var(--color-soft)]">Opening your run…</div>;
   }
 
   if (!order) {
     return (
-      <div className="mx-auto w-full max-w-[1240px] px-4 py-10 sm:px-6">
+      <div className="mx-auto w-full max-w-[1240px] px-4 py-8 sm:px-6">
         <p className="eyebrow">Live tracking</p>
-        <h1 className="mt-2 text-[32px] font-bold tracking-[-0.045em]">Pick an order to follow.</h1>
-        <p className="mt-2 max-w-xl text-[13px] text-[var(--color-soft)]">
-          These are real rows in the prototype database, moving through the state machine right now. Open one, or place
-          your own from the menu.
+        <h1 className="mt-2 text-[30px] font-bold tracking-[-0.045em]">
+          {me ? "Your runs." : "Tracking is private to your account."}
+        </h1>
+        <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-[var(--color-soft)]">
+          {me
+            ? "Open a run you placed to see the rider, the handover OTP and the live map."
+            : "Open the tracker from your order confirmation, or sign in to see your own runs. No one else's order is ever listed here."}
         </p>
-        <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {orders.slice(0, 6).map((o) => (
-            <button
-              key={o.id}
-              onClick={() => setOrderId(o.id)}
-              className="panel p-4 text-left transition hover:border-white/25"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-[13px] font-semibold">{o.userName}</p>
-                <StatusPill stage={o.stage} />
-              </div>
-              <p className="mt-1 text-[10.5px] text-[var(--color-faint)]">
-                {o.id} · {o.headcount} students · {o.itemCount} dishes
-              </p>
-              <div className="mt-3">
-                <Progress value={o.progress} max={1} height={4} />
-              </div>
-              <div className="mt-2 flex items-center justify-between text-[10.5px]">
-                <span className="text-[var(--color-soft)]">{STAGES[o.stageIndex].title}</span>
-                <span className="tabular font-semibold">{o.stage === "READY" ? "arrived" : `${o.minutesLeft} min`}</span>
-              </div>
-            </button>
-          ))}
-          {orders.length === 0 && (
-            <div className="panel p-6 text-[12px] text-[var(--color-soft)]">
-              No orders yet. <Link href="/store" className="text-[var(--color-brand2)]">Place the first one →</Link>
-            </div>
+
+        {mine.length > 0 && (
+          <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {mine.slice(0, 6).map((o) => (
+              <button key={o.id} onClick={() => setOrderId(o.id)} className="panel p-4 text-left transition hover:border-white/25">
+                <div className="flex items-center justify-between">
+                  <p className="text-[13px] font-semibold">
+                    {o.code} · {o.itemCount} items
+                  </p>
+                  <StatusPill stage={o.stage} />
+                </div>
+                <p className="mt-1 text-[10.5px] text-[var(--color-faint)]">
+                  {o.slotWindow ?? "fastest run"} · {inr(o.total)}
+                </p>
+                <div className="mt-3">
+                  <Progress value={o.progress} max={1} height={4} />
+                </div>
+                <div className="mt-2 flex items-center justify-between text-[10.5px]">
+                  <span className="text-[var(--color-soft)]">{STAGES[o.stageIndex].title}</span>
+                  <span className="tabular font-semibold">{o.stage === "DELIVERED" ? "delivered" : `${o.minutesLeft} min`}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Link href="/store" className="btn btn-primary">
+            Start an order
+          </Link>
+          {!me && (
+            <Link href="/login" className="btn btn-ghost">
+              Sign in
+            </Link>
           )}
-        </div>
-        <div className="mt-6">
-          <Link href="/store" className="btn btn-primary">Start an order</Link>
         </div>
       </div>
     );
   }
 
-  const allPaid = order.payments.every((p) => p.status === "paid");
+  const waiting = !order.partnerId;
 
   return (
     <div className="mx-auto w-full max-w-[1240px] px-4 py-8 sm:px-6">
@@ -105,18 +180,22 @@ export default function TrackPage() {
               <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-[var(--color-mint)]" : "bg-white/30"}`} />
               {connected ? "live · server clock ×8" : "reconnecting"}
             </span>
+            {order.batch.size > 1 && <span className="pill !text-[9.5px]">{order.batch.size} orders in this run</span>}
           </div>
           <h1 className="mt-2 text-[30px] font-bold tracking-[-0.045em]">
-            {order.stage === "READY" ? "It's at the counter." : `Arriving in ${order.minutesLeft} min`}
+            {order.stage === "DELIVERED" ? "Delivered. Enjoy." : waiting ? "Waiting for a partner to claim the run." : `Arriving in ${order.minutesLeft} min`}
           </h1>
           <p className="mt-1 text-[13px] text-[var(--color-soft)]">
-            {order.userName} · {order.headcount} students · {order.itemCount} dishes · {inr(order.total)} ·{" "}
-            {order.dropPointName}
+            {order.itemCount} items · {inr(order.total)} paid · {order.dropPointName}
           </p>
         </div>
         <div className="flex gap-2">
-          <Link href="/store" className="btn btn-ghost btn-sm">Order again</Link>
-          <Link href="/ops" className="btn btn-ghost btn-sm">Ops wall</Link>
+          <Link href="/store" className="btn btn-ghost btn-sm">
+            Order again
+          </Link>
+          <Link href="/account" className="btn btn-ghost btn-sm">
+            My orders
+          </Link>
         </div>
       </div>
 
@@ -124,37 +203,31 @@ export default function TrackPage() {
         <div className="space-y-4">
           <MapLive order={order} height={400} />
 
-          {/* live rider location + time windows */}
           <div className="panel grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
             <div>
               <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Rider now</p>
-              <p className="mt-0.5 text-[12px] font-semibold">{order.rider.name}</p>
+              <p className="mt-0.5 text-[12px] font-semibold">{order.partnerName ?? "Not claimed yet"}</p>
               <p className="mono text-[9.5px] text-[var(--color-soft)]">
                 {order.riderLat.toFixed(5)}, {order.riderLng.toFixed(5)}
               </p>
             </div>
             <div>
-              <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Delivery window</p>
+              <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Run window</p>
               <p className="mt-0.5 text-[12px] font-semibold">{order.slotWindow ?? "Fastest run"}</p>
               <p className="text-[9.5px] text-[var(--color-soft)]">{order.slotLabel ?? "live batch"}</p>
             </div>
             <div>
-              <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Pay window</p>
-              {order.payByISO ? (
-                <Countdown targetISO={order.payByISO} label="" size="sm" />
-              ) : (
-                <p className="mt-0.5 text-[12px] font-semibold">settled</p>
-              )}
-              <p className="text-[9.5px] text-[var(--color-soft)]">{inr(order.pendingAmount)} still pending</p>
+              <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Payment</p>
+              <p className="mt-0.5 text-[12px] font-semibold text-[var(--color-mint)]">Paid in full</p>
+              <p className="text-[9.5px] text-[var(--color-soft)]">{order.payment.method} · no split</p>
             </div>
             <div>
-              <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Counter</p>
+              <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Drop point</p>
               <p className="mt-0.5 text-[12px] font-semibold">{order.dropPointName.split("—")[0]}</p>
-              <p className="text-[9.5px] text-[var(--color-soft)]">code {order.code}</p>
+              <p className="text-[9.5px] text-[var(--color-soft)]">{order.batch.size} bags in this drop</p>
             </div>
           </div>
 
-          {/* stage rail */}
           <div className="panel overflow-hidden">
             <div className="flex items-center justify-between border-b border-white/8 px-5 py-3">
               <p className="text-[12.5px] font-semibold">The batch, end to end</p>
@@ -162,7 +235,7 @@ export default function TrackPage() {
                 {order.stageIndex + 1} / {STAGES.length}
               </span>
             </div>
-            <div className="space-y-0">
+            <div>
               {STAGES.map((s, i) => {
                 const state = i < order.stageIndex ? "done" : i === order.stageIndex ? "current" : "next";
                 return (
@@ -187,9 +260,7 @@ export default function TrackPage() {
                       <div className="flex items-baseline justify-between gap-3">
                         <p className={`text-[12px] font-semibold ${state === "next" ? "text-white/35" : "text-white"}`}>{s.title}</p>
                         <span className="mono shrink-0 text-[9.5px] text-[var(--color-faint)]">
-                          {state === "next"
-                            ? `+${Math.max(0, Math.round((s.at - (order.stageIndex >= 0 ? STAGES[order.stageIndex].at : 0)) / 1))}s`
-                            : clock(new Date(+new Date(order.createdAt) + s.at * 1000).toISOString())}
+                          {state === "next" ? "upcoming" : clock(new Date(new Date(order.createdAt).getTime() + s.at * 1000).toISOString())}
                         </span>
                       </div>
                       <p className={`mt-0.5 text-[10.5px] ${state === "next" ? "text-white/25" : "text-[var(--color-soft)]"}`}>{s.detail}</p>
@@ -200,7 +271,49 @@ export default function TrackPage() {
             </div>
           </div>
 
-          {/* events */}
+          <div className="panel overflow-hidden">
+            <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
+              <p className="text-[12.5px] font-semibold">Chat with your rider</p>
+              <span className="pill !text-[9px]">{order.partnerName ? "open" : "waiting for a partner"}</span>
+            </div>
+            <div className="max-h-[260px] space-y-2 overflow-y-auto px-4 py-3">
+              {messages.length === 0 && (
+                <p className="py-6 text-center text-[10.5px] text-[var(--color-faint)]">
+                  {order.partnerName ? "No messages yet. Say where you'll meet." : "A rider will claim this run soon; the thread opens then."}
+                </p>
+              )}
+              {messages.map((m) => (
+                <div key={m.id} className={`flex ${m.from === "customer" ? "justify-end" : "justify-start"}`}>
+                  <div
+                    className={`max-w-[80%] rounded-2xl px-3 py-2 text-[11.5px] ${
+                      m.from === "customer" ? "bg-[var(--color-brand)]/18 text-white" : "bg-white/8 text-[var(--color-soft)]"
+                    }`}
+                  >
+                    <p className="text-[9px] uppercase tracking-[0.1em] text-[var(--color-faint)]">
+                      {m.from === "customer" ? "You" : m.name} · {clock(m.at)}
+                    </p>
+                    <p className="mt-0.5">{m.text}</p>
+                  </div>
+                </div>
+              ))}
+              <div ref={chatEnd} />
+            </div>
+            <div className="flex gap-1.5 border-t border-white/8 px-3 py-2">
+              <input
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && send()}
+                placeholder={order.partnerName ? "Message your rider…" : "Waiting for a rider…"}
+                disabled={!order.partnerId}
+                maxLength={240}
+                className="field !py-2 !text-[11.5px] disabled:opacity-50"
+              />
+              <button onClick={send} disabled={!order.partnerId || sending || !draft.trim()} className="btn btn-primary btn-sm">
+                Send
+              </button>
+            </div>
+          </div>
+
           <div className="panel p-5">
             <div className="flex items-center justify-between">
               <p className="text-[12.5px] font-semibold">Live event feed</p>
@@ -222,15 +335,16 @@ export default function TrackPage() {
         </div>
 
         <div className="space-y-4">
-          {/* pickup code */}
-          <div className={`panel p-5 ${order.stage === "READY" ? "panel-hot" : ""}`}>
+          <div className={`panel p-5 ${order.stage === "AT_DROP" ? "panel-hot" : ""}`}>
             <div className="flex items-center justify-between">
-              <p className="text-[10.5px] uppercase tracking-[0.16em] text-[var(--color-faint)]">Pickup code</p>
+              <p className="text-[10.5px] uppercase tracking-[0.16em] text-[var(--color-faint)]">Handover OTP</p>
               <span className="pill !text-[9px]">{order.dropPointName.split("—")[0].trim()}</span>
             </div>
-            <p className="mt-2 text-[40px] font-bold tracking-[0.18em] tabular">{order.code}</p>
-            <p className="mt-1 text-[11px] text-[var(--color-soft)]">
-              {order.stage === "READY" ? "Show this at the counter. Bags are labelled per student." : `Valid from ${clock(order.etaISO)}.`}
+            <p className="mt-2 text-[40px] font-bold tracking-[0.18em] tabular">{order.handoverOtp}</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-soft)]">
+              {order.stage === "DELIVERED"
+                ? "Verified by the rider. This order is closed."
+                : "Read these 4 digits to the rider when they reach the drop point. It is the only way the drop can be closed."}
             </p>
             <div className="mt-3">
               <Progress value={order.progress} max={1} height={6} />
@@ -241,70 +355,41 @@ export default function TrackPage() {
             </div>
           </div>
 
-          {/* split pay */}
-          <div className="panel overflow-hidden">
-            <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
-              <p className="text-[12.5px] font-semibold">The split</p>
-              <span className={`pill !text-[9.5px] ${allPaid ? "pill-mint" : "pill-rose"}`}>
-                {allPaid ? "settled" : `${inr(order.total - order.collected)} pending`}
-              </span>
+          <div className="panel p-4">
+            <p className="text-[12.5px] font-semibold">Your bill</p>
+            <div className="mt-2 space-y-1 text-[11px]">
+              <div className="flex justify-between"><span className="text-[var(--color-soft)]">Food</span><span className="tabular">{inr(order.itemTotal)}</span></div>
+              <div className="flex justify-between"><span className="text-[var(--color-soft)]">Batch delivery</span><span className="tabular">{inr(order.deliveryFee)}</span></div>
+              {order.lateFee > 0 && <div className="flex justify-between"><span className="text-[var(--color-soft)]">Late window</span><span className="tabular">{inr(order.lateFee)}</span></div>}
+              <div className="flex justify-between"><span className="text-[var(--color-soft)]">Platform + GST</span><span className="tabular">{inr(order.platformFee + order.gst)}</span></div>
+              <div className="flex justify-between border-t border-white/8 pt-1.5 font-semibold"><span>Paid</span><span className="tabular text-[var(--color-mint)]">{inr(order.total)}</span></div>
             </div>
-            <div className="divide-y divide-white/6">
-              {order.payments.map((p) => (
-                <div key={p.memberId} className="flex items-center gap-2.5 px-4 py-2.5">
-                  <span
-                    className={`grid h-6 w-6 place-items-center rounded-full text-[9px] font-bold ${
-                      p.status === "paid" ? "bg-[var(--color-mint)]/15 text-[var(--color-mint)]" : "bg-white/6 text-[var(--color-soft)]"
-                    }`}
-                  >
-                    {p.status === "paid" ? "✓" : "•"}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[11.5px] font-medium">{p.name}</p>
-                    <p className="mono text-[9px] text-[var(--color-faint)]">{p.vpa}</p>
-                  </div>
-                  <span className="tabular text-[11.5px] font-semibold">{inr(p.amount)}</span>
-                  {p.status === "paid" ? (
-                    <span className="text-[9.5px] text-[var(--color-mint)]">paid</span>
-                  ) : (
-                    <button
-                      onClick={() => pay(p.memberId)}
-                      disabled={paying === p.memberId}
-                      className="rounded-md border border-[var(--color-brand)]/40 bg-[var(--color-brand)]/12 px-2 py-0.5 text-[9.5px] font-semibold text-[var(--color-brand2)] disabled:opacity-40"
-                    >
-                      {paying === p.memberId ? "…" : "Pay"}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="border-t border-white/8 px-4 py-3">
-              <div className="flex items-center justify-between text-[10.5px] text-[var(--color-soft)]">
-                <span>Collected</span>
-                <span className="tabular font-semibold text-white">{inr(order.collected)} / {inr(order.total)}</span>
-              </div>
-              <p className="mt-1 text-[9.5px] text-[var(--color-faint)]">
-                Open this page in another tab and tap Pay — both screens update from the same server row.
-              </p>
-            </div>
+            <p className="mt-2 text-[9.5px] text-[var(--color-faint)]">
+              Paid once by {order.payment.method} · {inr(order.saved)} saved vs a solo order
+            </p>
           </div>
 
-          {/* rider */}
           <div className="panel p-4">
             <div className="flex items-center gap-2.5">
               <span className="grid h-9 w-9 place-items-center rounded-full gradient-brand text-[13px] font-bold text-black">
-                {order.rider.name[0]}
+                {(order.partnerName ?? "?").trim()[0] ?? "?"}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-[12px] font-semibold">{order.rider.name} · {order.rider.rating}★</p>
-                <p className="text-[10px] text-[var(--color-faint)]">{order.rider.vehicle}</p>
+                <p className="text-[12px] font-semibold">
+                  {order.partnerName ?? "Partner not assigned"} {order.partnerName ? "· 4.9★" : ""}
+                </p>
+                <p className="text-[10px] text-[var(--color-faint)]">{order.partnerName ? "Delivery partner · one run, one bag" : "The run is in the open pool"}</p>
               </div>
-              <a href={`tel:${order.rider.phone.replace(/\s/g, "")}`} className="btn btn-ghost btn-sm">Call</a>
+              {order.partnerName && (
+                <a href={`tel:${order.rider.phone.replace(/\s/g, "")}`} className="btn btn-ghost btn-sm">
+                  Call
+                </a>
+              )}
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 text-[10px]">
               <div className="rounded-lg bg-white/4 px-2.5 py-2">
-                <p className="text-[var(--color-faint)]">Rider cost</p>
-                <p className="tabular mt-0.5 text-[12px] font-bold text-[var(--color-mint)]">₹15.1</p>
+                <p className="text-[var(--color-faint)]">Orders in run</p>
+                <p className="tabular mt-0.5 text-[12px] font-bold">{order.batch.size}</p>
               </div>
               <div className="rounded-lg bg-white/4 px-2.5 py-2">
                 <p className="text-[var(--color-faint)]">You saved</p>
@@ -313,7 +398,6 @@ export default function TrackPage() {
             </div>
           </div>
 
-          {/* receipt */}
           <div className="panel p-4">
             <div className="flex items-center justify-between">
               <p className="text-[11.5px] font-semibold">Receipt email</p>
@@ -323,20 +407,8 @@ export default function TrackPage() {
             </div>
             <p className="mt-1.5 truncate text-[10.5px] text-[var(--color-soft)]">{order.emailStatus.to}</p>
             <Link href="/mailbox" className="mt-2 inline-flex text-[10.5px] font-semibold text-[var(--color-brand2)]">
-              Open it in the mailbox →
+              Open it in my receipts →
             </Link>
-          </div>
-
-          <div className="panel p-4">
-            <p className="text-[11px] font-semibold">MCP tools used</p>
-            <div className="mt-2 flex flex-wrap gap-1">
-              {order.mcp.tools.map((t) => (
-                <span key={t} className="pill mono !text-[9px]">{t}</span>
-              ))}
-            </div>
-            <p className="mt-2 text-[10px] text-[var(--color-faint)]">
-              mode: {order.mcp.mode} · order {order.mcp.orderId.slice(0, 18)}
-            </p>
           </div>
         </div>
       </div>

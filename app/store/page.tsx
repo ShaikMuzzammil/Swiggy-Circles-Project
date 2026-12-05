@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useCircle } from "@/lib/store";
-import { CATEGORIES, COLLECTIONS, RESTAURANTS, itemsForCollection, restaurantForCategory } from "@/lib/data";
+import { CATEGORIES, COLLECTIONS, DROP_POINTS, RESTAURANTS, itemsForCollection, restaurantForCategory } from "@/lib/data";
 import { CollectionCard, RestaurantCard } from "@/components/RestaurantCard";
 import { DishCard } from "@/components/DishCard";
 import { DishSheet } from "@/components/DishSheet";
@@ -20,7 +20,7 @@ const SORTS = [
 
 export default function StorePage() {
   const router = useRouter();
-  const { circle, quote, lines, activeMember } = useCircle();
+  const { quote, lines, dropPoint } = useCircle();
   const [q, setQ] = useState("");
   const [vegOnly, setVegOnly] = useState(false);
   const [category, setCategory] = useState<string | null>(null);
@@ -53,7 +53,6 @@ export default function StorePage() {
     }
   }, [category, vegOnly, q, sort]);
 
-  const myMember = circle.members.find((m) => m.id === activeMember);
 
   return (
     <div className="mx-auto w-full max-w-[1240px] px-4 pb-24 pt-5 sm:px-6">
@@ -62,15 +61,14 @@ export default function StorePage() {
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-brand2)]">Delivering to</p>
           <div className="mt-0.5 flex items-center gap-1.5">
-            <p className="text-[14px] font-semibold">{circle.dropPoint.split("—")[0]}</p>
-            <span className="pill !py-0 !text-[9.5px]">{circle.members.length} in circle</span>
-            <Link href="/circle" className="text-[10.5px] text-[var(--color-soft)] underline-offset-2 hover:underline">
+            <p className="text-[14px] font-semibold">{(DROP_POINTS.find((d) => d.id === dropPoint) ?? DROP_POINTS[0]).name.split("—")[0]}</p>
+            <span className="pill !py-0 !text-[9.5px]">personal cart</span>
+            <Link href="/checkout" className="text-[10.5px] text-[var(--color-soft)] underline-offset-2 hover:underline">
               change
             </Link>
           </div>
           <p className="mt-0.5 text-[10.5px] text-[var(--color-faint)]">
-            Campus batch arrives {new Date(circle.window.arriveISO).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })} · cut-off{" "}
-            {new Date(circle.window.cutoffISO).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+            Runs every 30 minutes · pick a window at checkout · one rider for the whole batch
           </p>
         </div>
 
@@ -108,54 +106,44 @@ export default function StorePage() {
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="pill pill-brand">Tonight on campus</span>
               <span className="pill pill-mint">
-                <span className="live-dot" /> {circle.members.length - 1} floor-mates already in
+                <span className="live-dot" /> one rider, one counter
               </span>
             </div>
             <h1 className="display mt-4 max-w-[560px] text-[clamp(2rem,4.2vw,3.35rem)]">
-              Dinner for the floor,
+              Your food, your bill,
               <br />
-              <span className="gradient-text">not one phone at a time.</span>
+              <span className="gradient-text">one shared kitchen run.</span>
             </h1>
             <p className="mt-3 max-w-[470px] text-[12.5px] leading-relaxed text-[var(--color-soft)]">
-              Order from any kitchen, add it to one shared cart, and let the circle fee ladder do the rest. One rider,
-              one drop point, one split bill.
+              Order from any kitchen and join a timed campus run. You pay once for your own cart; the batch shares the
+              rider, so delivery drops without anyone owing anyone.
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               <button onClick={() => document.getElementById("kitchens")?.scrollIntoView({ behavior: "smooth" })} className="btn btn-primary">
                 Browse kitchens →
               </button>
-              <Link href="/circle" className="btn btn-ghost">
-                Invite floor-mates
+              <Link href="/docs" className="btn btn-ghost">
+                How runs work
               </Link>
             </div>
             <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-[10.5px] text-white/65">
-              <span>₹{quote.deliveryFee} batch fee for {Math.max(1, quote.headcount || circle.members.length)} people</span>
+              <span>₹{quote.deliveryFee} batch delivery</span>
               <span>·</span>
-              <span>{inr(quote.soloComparison.saved)} saved vs solo</span>
+              <span>{inr(quote.saved)} saved vs solo</span>
               <span>·</span>
-              <span>MCP-backed menu cache</span>
+              <span>OTP handover · live GPS</span>
             </div>
           </div>
 
           <div className="hidden justify-self-end lg:block">
             <div className="panel w-[268px] p-4">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-semibold">Your circle cart</p>
+                <p className="text-[11px] font-semibold">Your cart</p>
                 <span className="mono text-[9.5px] text-[var(--color-faint)]">{lines.length} lines</span>
               </div>
               <div className="mt-2.5 flex items-center gap-2">
-                <div className="flex">
-                  {circle.members.slice(0, 4).map((m, i) => (
-                    <span
-                      key={m.id}
-                      className="grid h-6 w-6 place-items-center rounded-full border-2 border-[#101117] text-[9px] font-bold text-white"
-                      style={{ background: m.tint, marginLeft: i ? -8 : 0 }}
-                    >
-                      {m.initials}
-                    </span>
-                  ))}
-                </div>
-                <p className="text-[10.5px] text-[var(--color-soft)]">{circle.name}</p>
+                <span className="grid h-6 w-6 place-items-center rounded-full bg-white/8 text-[11px] text-[var(--color-soft)]">🛍️</span>
+                <p className="text-[10.5px] text-[var(--color-soft)]">One payment · OTP handover</p>
               </div>
               <div className="mt-3 space-y-1.5 border-t border-white/8 pt-2.5 text-[11px]">
                 <div className="flex justify-between">
@@ -172,10 +160,10 @@ export default function StorePage() {
                 </div>
               </div>
               <Link href="/checkout" className="btn btn-primary mt-3 w-full !py-2 !text-[12px]">
-                {quote.uniqueItems ? "Review & split" : "Build the cart"}
+                {quote.uniqueItems ? "Review & pay" : "Build the cart"}
               </Link>
               <p className="mt-1.5 text-center text-[9.5px] text-[var(--color-faint)]">
-                Adding as {myMember?.name.split(" ")[0]} · switch anytime
+                Time-limited run · late joins carry a fee
               </p>
             </div>
           </div>
@@ -212,8 +200,8 @@ export default function StorePage() {
       <section className="mt-7">
         <div className="mb-3 flex items-end justify-between">
           <div>
-            <h2 className="text-[19px] font-bold tracking-[-0.03em]">Built for a hostel floor</h2>
-            <p className="text-[11px] text-[var(--color-faint)]">Curated rails from the 214-student campus survey</p>
+            <h2 className="text-[19px] font-bold tracking-[-0.03em]">Built for a campus run</h2>
+            <p className="text-[11px] text-[var(--color-faint)]">Curated rails from the live menu</p>
           </div>
           <Link href="/search" className="text-[11px] text-[var(--color-soft)] hover:text-white">
             Explore all →
@@ -230,8 +218,8 @@ export default function StorePage() {
       <section className="mt-7">
         <div className="mb-3 flex items-end justify-between">
           <div>
-            <h2 className="text-[19px] font-bold tracking-[-0.03em]">Bestsellers your circle keeps reordering</h2>
-            <p className="text-[11px] text-[var(--color-faint)]">Tap a dish for portions, prep time and who it is for</p>
+            <h2 className="text-[19px] font-bold tracking-[-0.03em]">Bestsellers campus keeps reordering</h2>
+            <p className="text-[11px] text-[var(--color-faint)]">Tap a dish for portions, prep time and batch ETA</p>
           </div>
           <Link href="/collections/bestsellers" className="text-[11px] text-[var(--color-soft)] hover:text-white">
             View all {itemsForCollection("bestseller").length} →
@@ -314,9 +302,9 @@ export default function StorePage() {
       {/* trust strip */}
       <section className="mt-8 grid gap-3 sm:grid-cols-3">
         {[
-          { t: "One rider, one drop", d: "Every order in the circle lands at the same counter, at the same time.", i: "🛵" },
-          { t: "Fee falls as the circle grows", d: "₹24 base → ₹9 once four people and eight dishes are in.", i: "📉" },
-          { t: "Nobody fronts the bill", d: "Each member authorises their own UPI share before dispatch.", i: "🔐" },
+          { t: "One rider, one drop", d: "Every order in the run lands at the same counter, at the same time.", i: "🛵" },
+          { t: "Fee falls as the basket grows", d: "₹29 base → ₹9 once six dishes and a ₹799 basket are in.", i: "📉" },
+          { t: "You pay once, directly", d: "No member list and no split bill. Your OTP closes the handover.", i: "🔐" },
         ].map((x) => (
           <div key={x.t} className="panel p-4">
             <span className="text-[18px]">{x.i}</span>

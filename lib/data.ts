@@ -1,4 +1,4 @@
-import type { Circle, Collection, MenuItem, Restaurant } from "./types";
+import type { Collection, MenuItem, Restaurant } from "./types";
 
 // ─── The demo campus ─────────────────────────────────────────────────────────
 // Set in India's campus reality: a hostel-heavy campus 9 km outside the city
@@ -31,12 +31,6 @@ export const COUPONS: Record<string, { label: string; kind: "flat" | "pct"; valu
   HOSTEL10: { label: "₹10 hostel night credit", kind: "flat", value: 10 },
   LATE15: { label: "15% off after 11 pm, up to ₹60", kind: "pct", value: 0.15, cap: 60 },
 };
-
-export const CIRCLES_SEED = [
-  { id: "c1", name: "Block C · 3rd Floor", members: 11, streak: 6 },
-  { id: "c2", name: "CSE Final Year", members: 7, streak: 2 },
-  { id: "c3", name: "Hostel Mess Escapees", members: 5, streak: 9 },
-];
 
 // ─── Browse taxonomy ─────────────────────────────────────────────────────────
 
@@ -589,44 +583,6 @@ export function searchCatalogue(query: string, limit = 24): SearchHit[] {
     .sort((a, b) => b.score - a.score || (b.hit.rating ?? 0) - (a.hit.rating ?? 0))
     .slice(0, limit)
     .map((s) => s.hit);
-}
-
-// Demo identity: "you" plus a few floor-mates who already joined the cart.
-export const YOU = { id: "u_you", name: "You (Arjun)", initials: "AR", room: "C-312", tint: "#FC8019", isYou: true };
-
-export function freshCircle(): Circle {
-  const now = new Date();
-  const arrive = new Date(now);
-  arrive.setHours(13, 0, 0, 0);
-  // Always hand the demo a window that is still open: roll forward until the
-  // kitchen cut-off is comfortably in the future, never a dead 00:00:00 clock.
-  while (arrive.getTime() - 78 * 60_000 < now.getTime() + 5 * 60_000) {
-    arrive.setDate(arrive.getDate() + 1);
-  }
-  const dispatch = new Date(arrive.getTime() - 34 * 60_000);
-  const cutoff = new Date(arrive.getTime() - 78 * 60_000);
-
-  return {
-    id: "circle_blockc",
-    name: "Block C · 3rd Floor",
-    campus: `${CAMPUS.name} — ${CAMPUS.block}`,
-    dropPoint: DROP_POINTS[0].name,
-    joinCode: "BLCK-C3",
-    streakDays: 6,
-    members: [
-      YOU,
-      { id: "u_priya", name: "Priya", initials: "PR", room: "C-308", tint: "#7C5CFF" },
-      { id: "u_faiz", name: "Faiz", initials: "FZ", room: "C-315", tint: "#0E7C5A" },
-      { id: "u_meera", name: "Meera", initials: "ME", room: "C-301", tint: "#E0526B" },
-      { id: "u_rohit", name: "Rohit", initials: "RO", room: "C-318", tint: "#2C7BE5" },
-      { id: "u_sana", name: "Sana", initials: "SA", room: "C-306", tint: "#B4770B" },
-    ],
-    window: {
-      cutoffISO: cutoff.toISOString(),
-      dispatchISO: dispatch.toISOString(),
-      arriveISO: arrive.toISOString(),
-    },
-  };
 }
 
 // Survey: n = 214 students, 3 campuses, Feb–Mar (see docs/RESEARCH.md for the

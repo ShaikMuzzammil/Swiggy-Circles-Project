@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin";
-import { dbReady, readDB, writeDB } from "@/lib/db";
+import { dbReady, readDB, writeDBAsync } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
-import { publicOrder, STAGES, sweepPayments } from "@/lib/orders";
+import { publicOrder, STAGES } from "@/lib/orders";
 import type { OrderStage } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -28,36 +28,44 @@ export async function PATCH(req: Request) {
       action === "setStage" && VALID.has(body?.stage)
         ? (body.stage as OrderStage)
         : STAGES[Math.min(STAGES.length - 1, current + 1)].key;
-    writeDB((d) => {
+    await writeDBAsync((d) => {
       const o = d.orders.find((x) => x.id === id);
-      if (o) o.manualStage = next;
+      if (o) {
+        o.manualStage = next;
+        if (next === "DELIVERED") o.deliveredAt = o.deliveredAt ?? new Date().toISOString();
+      }
     });
     return NextResponse.json({ ok: true, stage: next });
   }
 
   if (action === "cancel") {
-    writeDB((d) => {
+    await writeDBAsync((d) => {
       const o = d.orders.find((x) => x.id === id);
-      if (!o) return;
-      o.cancelledAt = new Date().toISOString();
-      for (const p of o.payments) if (p.status === "pending") p.status = "expired";
+      if (o) {
+        o.cancelledAt = new Date().toISOString();
+        o.payment = { ...o.payment, status: "refunded" };
+      }
     });
     return NextResponse.json({ ok: true, cancelled: true });
   }
 
-  if (action === "settle") {
-    writeDB((d) => {
+  if (action === "assign") {
+    const partnerId = String(body?.partnerId ?? "");
+    const db = readDB();
+    const partner = db.partners.find((p) => p.id === partnerId);
+    if (!partner) return NextResponse.json({ error: "Pick a live partner." }, { status: 400 });
+    await writeDBAsync((d) => {
       const o = d.orders.find((x) => x.id === id);
-      if (!o) return;
-      sweepPayments(o);
-      for (const p of o.payments) {
-        if (p.status !== "paid") {
-          p.status = "paid";
-          p.paidAt = new Date().toISOString();
-        }
+      if (o) {
+        o.partnerId = partner.id;
+        o.partnerName = partner.name;
+        o.acceptedAt = new Date().toISOString();
+        o.manualStage = "RIDER_ASSIGNED";
       }
+      const p = d.partners.find((x) => x.id === partner.id);
+      if (p) p.status = "on_run";
     });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, partner: partner.name });
   }
 
   if (action === "resend") {
@@ -66,27 +74,25 @@ export async function PATCH(req: Request) {
       hour: "numeric",
       minute: "2-digit",
       hour12: true,
+      timeZone: "Asia/Kolkata",
     });
     const sent = await sendEmail("receipt", order.email, {
       orderId: order.id,
       code: order.code,
+      otp: order.handoverOtp,
       mode: order.mode,
       dropPoint: order.dropPointName,
       arriveAt,
       window: order.slotWindow,
       slot: order.slotLabel,
-      payBy: order.payByISO
-        ? new Date(order.payByISO).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true })
-        : undefined,
+      lateFee: order.lateFee,
       route: `${order.dropPointName} · one kitchen pass`,
-      memberCount: order.headcount,
       itemCount: order.itemCount,
       total: order.total,
-      yourShare: order.yourShare,
       saved: order.saved,
-      items: order.lines.map((l) => ({ name: l.name, qty: l.qty, member: l.memberName, price: l.price })),
+      items: order.lines.map((l) => ({ name: l.name, qty: l.qty, price: l.price })),
     });
-    writeDB((d) => {
+    await writeDBAsync((d) => {
       const o = d.orders.find((x) => x.id === id);
       if (o) o.emailStatus = { ok: sent.ok, simulated: sent.simulated, to: order.email, error: sent.error };
     });
@@ -96,10 +102,11 @@ export async function PATCH(req: Request) {
   if (action === "pickupMail") {
     const order = before;
     const sent = await sendEmail("pickup", order.email, {
-      code: order.code,
+      code: order.handoverOtp,
       dropPoint: order.dropPointName,
       temp: 66,
       walkMins: 3,
+      orderId: order.id,
     });
     return NextResponse.json({ ok: sent.ok, simulated: sent.simulated, error: sent.error });
   }

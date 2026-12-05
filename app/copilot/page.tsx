@@ -33,7 +33,7 @@ const STARTERS = [
 ];
 
 export default function CopilotPage() {
-  const { circle, lines, quote, mode, add } = useCircle();
+  const { lines, quote, mode, add } = useCircle();
   const router = useRouter();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
@@ -52,7 +52,7 @@ export default function CopilotPage() {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [msgs, busy]);
 
-  const details = lineDetails(lines, circle.members);
+  const details = lineDetails(lines);
   const lastTraces = msgs.filter((m) => m.role === "bot" && m.traces?.length).slice(-1)[0]?.traces ?? [];
 
   async function send(text: string) {
@@ -67,12 +67,12 @@ export default function CopilotPage() {
         body: JSON.stringify({
           message: text,
           context: {
-            members: quote.headcount,
+            members: quote.batchSize,
             itemTotal: quote.itemTotal,
             uniqueItems: quote.uniqueItems,
             mode,
             deliveryFee: quote.deliveryFee,
-            streak: circle.streakDays,
+            streak: 0,
             cartNames: details.map((d) => d.item.name),
           },
         }),
@@ -101,9 +101,9 @@ export default function CopilotPage() {
           </div>
           <h1 className="mt-3 text-[30px] font-bold tracking-[-0.045em]">Circles Copilot</h1>
           <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-[var(--color-soft)]">
-            One agent owns the annoying part of group ordering: closing the gap to the cheapest fee tier, finding a
-            coupon that stacks, and remembering who still owes money. Every answer is grounded in tool calls shown on
-            the right — no invented prices.
+            One agent owns the annoying part of ordering: closing the gap to the cheapest delivery tier, finding a
+            coupon that stacks, and fitting the basket into the next timed run. Every answer is grounded in tool calls
+            shown on the right — no invented prices.
           </p>
         </div>
       </div>
@@ -116,7 +116,7 @@ export default function CopilotPage() {
               <div>
                 <p className="text-[12.5px] font-semibold leading-none">Circle agent</p>
                 <p className="mt-1 text-[10.5px] text-[var(--color-faint)]">
-                  {circle.members.length} members · {quote.uniqueItems} dishes · {inr(quote.total)}
+                  {quote.itemCount} items · {quote.uniqueItems} dishes · {inr(quote.total)}
                 </p>
               </div>
             </div>
@@ -126,7 +126,7 @@ export default function CopilotPage() {
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
             <div className="rounded-2xl rounded-tl-md border border-white/8 bg-white/4 p-3.5">
               <p className="text-[12.5px] leading-relaxed text-white/90">
-                I can see the whole circle cart. Ask me to close the fee gap, find cheap veg adds, or check a coupon.
+                I can see your cart. Ask me to close the delivery-fee gap, find cheap veg adds, or check a coupon.
                 I&rsquo;ll show every Swiggy MCP call I make.
               </p>
               <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -167,7 +167,7 @@ export default function CopilotPage() {
                                 {s.restaurantName} · {inr(s.price)} · {s.why}
                               </p>
                             </div>
-                            <button className="btn btn-ghost btn-sm !text-[10px]" onClick={() => add("u_you", s.restaurantId, s.itemId)}>
+                            <button className="btn btn-ghost btn-sm !text-[10px]" onClick={() => add(s.restaurantId, s.itemId)}>
                               + Add
                             </button>
                           </div>
@@ -242,8 +242,8 @@ export default function CopilotPage() {
           <div className="panel p-4">
             <p className="text-[10.5px] uppercase tracking-[0.16em] text-[var(--color-faint)]">Why an agent, not a form</p>
             <p className="mt-1.5 text-[11.5px] leading-relaxed text-[var(--color-soft)]">
-              Group carts fail on arithmetic and memory: two people add the same dish, the coupon needs ₹499, the cut-off
-              is in 40 minutes, one person hasn&rsquo;t paid. A form cannot chase that. An agent with cart tools can.
+              Campus orders fail on arithmetic and timing: the coupon needs ₹499, the cut-off is in 40 minutes, the
+              basket is one dish short of the cheapest delivery tier. A form cannot chase that. An agent with cart tools can.
             </p>
             <div className="mt-3 space-y-1.5 text-[10.5px]">
               {[
@@ -260,7 +260,7 @@ export default function CopilotPage() {
           </div>
 
           <button className="btn btn-ink w-full" onClick={() => router.push("/checkout")}>
-            Lock the circle cart →
+            Go to checkout →
           </button>
         </div>
       </div>

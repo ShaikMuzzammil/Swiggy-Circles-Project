@@ -2,7 +2,7 @@
   "name": "swiggy-circles",
   "version": "1.0.0",
   "private": true,
-  "description": "Swiggy Circles - AI-orchestrated group ordering and scheduled batched delivery for Indian campuses. Food for Thought 2.0 entry.",
+  "description": "Swiggy Circles - personal carts inside time-limited campus runs, with direct payment, live tracking, OTP handover and a three-app platform. Food for Thought 2.0 entry.",
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "next build",

@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useCircle } from "@/lib/store";
 import { RESTAURANTS } from "@/lib/data";
 import { inr } from "@/lib/format";
-import { Avatar, DietDot } from "@/components/ui";
+import { DietDot } from "@/components/ui";
 import { QtyStepper } from "@/components/DishCard";
 import type { MenuItem } from "@/lib/types";
 
@@ -20,7 +19,7 @@ export function DishSheet({
   restaurantId: string;
   item: MenuItem | null;
 }) {
-  const { add, activeMember, setActiveMember, circle, favourites, toggleFav, qtyOf } = useCircle();
+  const { add, favourites, toggleFav, qtyOf } = useCircle();
   const [qty, setQty] = useState(1);
 
   useEffect(() => {
@@ -118,42 +117,17 @@ export function DishSheet({
                 {t}
               </span>
             ))}
-            <span className="pill !py-0.5 !text-[9.5px]">circle batch item</span>
+            <span className="pill !py-0.5 !text-[9.5px]">ships in the batch</span>
           </div>
 
-          <div className="mt-4 rounded-2xl border border-white/8 bg-white/3 p-3">
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold">Who is this for?</p>
-              <Link href="/circle" className="text-[10px] text-[var(--color-brand2)] hover:underline">
-                Manage circle
-              </Link>
-            </div>
-            <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto pb-1">
-              {circle.members.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => setActiveMember(m.id)}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] transition ${
-                    activeMember === m.id
-                      ? "border-[var(--color-brand)]/60 bg-[var(--color-brand)]/14 text-white"
-                      : "border-white/10 bg-white/3 text-[var(--color-soft)] hover:border-white/25"
-                  }`}
-                >
-                  <Avatar initials={m.initials} tint={m.tint} size={18} />
-                  {m.name.split(" ")[0]}
-                </button>
-              ))}
-            </div>
-            {already > 0 && (
-              <p className="mt-1 text-[10px] text-[var(--color-mint)]">
-                Already {already} in the cart for {circle.members.find((m) => m.id === activeMember)?.name.split(" ")[0]}
-              </p>
-            )}
-          </div>
+          <p className="mt-4 rounded-xl border border-white/8 bg-white/3 px-3 py-2 text-[10.5px] leading-relaxed text-[var(--color-soft)]">
+            Add it to your cart and pick a campus run at checkout. You pay once for your own food; the batch only lowers
+            the delivery fee.
+          </p>
 
           {item.id === "r1m1" || item.tags?.includes("combo") ? (
             <p className="mt-3 rounded-xl border border-[var(--color-mint)]/20 bg-[var(--color-mint)]/6 px-3 py-2 text-[10.5px] leading-relaxed text-[var(--color-mint)]">
-              This dish is a circle favourite — when 4+ people order it, the batch fee drops to ₹9.
+              A campus favourite — it ships in the same kitchen pass as the rest of the batch.
             </p>
           ) : null}
 
@@ -169,7 +143,7 @@ export function DishSheet({
                     <span className="tabular text-[11px] text-[var(--color-soft)]">{inr(p.price)}</span>
                     <button
                       onClick={() => {
-                        add(activeMember, restaurantId, p.id);
+                        add(restaurantId, p.id);
                         onClose();
                       }}
                       className="rounded-md border border-white/15 px-2 py-0.5 text-[10px] font-semibold text-[var(--color-brand2)]"
@@ -188,18 +162,18 @@ export function DishSheet({
             <div className="flex flex-col">
               <QtyStepper qty={qty} max={max} onChange={setQty} size="md" />
               <span className="mt-1 text-[9.5px] text-[var(--color-faint)]">
-                max {max} per person · {already} in cart
+                max {max} per order · {already} in cart
               </span>
             </div>
             <button
               onClick={() => {
-                add(activeMember, restaurantId, item.id, qty);
+                add(restaurantId, item.id, qty);
                 onClose();
               }}
               disabled={item.soldOut}
               className="btn btn-primary flex-1 !justify-between !px-4"
             >
-              <span>{item.soldOut ? "Sold out" : "Add to circle"}</span>
+              <span>{item.soldOut ? "Sold out" : "Add to cart"}</span>
               <span className="tabular">{inr(item.price * qty)}</span>
             </button>
           </div>

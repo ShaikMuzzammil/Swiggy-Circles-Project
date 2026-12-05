@@ -177,8 +177,8 @@ export function StatusPill({ stage }: { stage: string }) {
     RIDER_ASSIGNED: "pill-brand",
     PICKED_UP: "pill-brand",
     EN_ROUTE: "pill-brand",
-    AT_HUB: "pill-mint",
-    READY: "pill-mint",
+    AT_DROP: "pill-mint",
+    DELIVERED: "pill-mint",
   };
   const label: Record<string, string> = {
     PLACED: "Placed",
@@ -187,8 +187,8 @@ export function StatusPill({ stage }: { stage: string }) {
     RIDER_ASSIGNED: "Rider assigned",
     PICKED_UP: "Picked up",
     EN_ROUTE: "On the way",
-    AT_HUB: "At campus",
-    READY: "Ready",
+    AT_DROP: "At drop point",
+    DELIVERED: "Delivered",
   };
   return (
     <span className={`pill ${map[stage] ?? ""} !text-[10.5px]`}>

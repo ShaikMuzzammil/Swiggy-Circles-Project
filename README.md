@@ -1,286 +1,209 @@
 # Swiggy Circles
 
-**One kitchen run instead of thirty rider trips.**
-A full campus group-ordering product — 12 kitchens, 72 dishes, shared carts, UPI splits, live tracking, four dashboards — plus a 5-slide business case, built for **Swiggy Food for Thought 2.0**.
+**A personal cart inside a time-limited campus run — one direct payment, one rider, one OTP handover.**
 
-> Independent student concept. Not affiliated with, endorsed by, or deployed for Swiggy.
-> No real money, food or delivery moves in this prototype. Publish only as a private preview pending Swiggy's written approval.
+Swiggy Circles is a working three-app product built for **Swiggy Food for Thought 2.0**. Campus food ordering today is thirty separate scooters converging on one hostel gate at 1 pm. Circles turns that into **one scheduled kitchen run**: students order from their own account inside a shared time window, one partner carries the sealed batch to a campus counter, and every student closes their own handover with a 4-digit OTP.
 
-**Fast links:** [Run it](#run-it-locally) · [Routes](#product-tour) · [API](#api-reference) · [Deploy](#deploy) · [What was verified](#verification) · [Animated deck](deliverables/circles-deck/index.html)
+There is **no split bill, no shared payment, no member list and no floor directory**. One account owns one cart; one direct payment covers it; the batch only lowers the delivery fee.
+
+> Independent student entry. Not affiliated with, endorsed by, or deployed for Swiggy. Payments, riders and the Swiggy MCP integration are simulated by default. Publish only as a private preview pending Swiggy's written approval.
 
 ---
 
-## 1. The insight
+## The three apps
 
-Swiggy prices and designs for one student. But hostels already order together — in a WhatsApp group, on one person's card, with three friends owing that person ₹180.
+| Surface | Route | Who uses it | What it does |
+| --- | --- | --- | --- |
+| **Customer app** | `/` | Students | Menu, timed runs, personal cart, direct checkout, receipt email, live map, chat, OTP, order history, favourites, account |
+| **Partner app** | `/delivery` | Delivery partners | Separate phone + PIN sign-in, nearby open runs, atomic claim, GPS sharing, stage updates, per-order chat, OTP handover, earnings |
+| **God-mode admin** | `/admin` | Campus ops | Password-gated control room: live orders, partner fleet, messages, outbox, customers, pricing rules, pause switch, CSV/JSON export |
 
-We surveyed **214 students across 3 campuses** and ran 14 hostel interviews:
+The partner and admin surfaces render their own minimal chrome (app switcher only) instead of the customer storefront header.
 
-| Finding | Share |
-|---|---|
-| Abandoned an order at the delivery-fee screen | **71%** |
-| Food arrives lukewarm at least half the time | **64%** |
-| Ordered "together" via WhatsApp in the last month | **58%** |
-| Chased someone for a split bill in the last month | **47%** |
+---
 
-Nobody said ₹54 was unaffordable. They described the **social cost of being the person who asks**. Fee sensitivity is social, not financial. So Circles makes the group the unit of ordering: a persistent circle, one shared cart, a fee that falls as the group grows, a UPI split settled before dispatch, and one scheduled batch run to a staffed counter on campus.
+## What actually works
 
-## 2. What is built
+| Area | Behaviour |
+| --- | --- |
+| **Accounts** | Sign up / sign in with salted **scrypt** hashes, HTTP-only session cookies, durable sessions, rate-limited auth, sign-out. Seeded demo student. |
+| **Catalogue** | 12 kitchens, 72 dishes across 8 categories and collections, ranked search, per-dish caps, sold-out states, food photography, "book" cards with dish sheets. |
+| **Timed runs** | Fastest run (~32 min) plus three scheduled 30-minute campus runs. Cart seals **15 min before dispatch**; after the cut-off an admin-tunable **late fee** (₹25 default) applies; after dispatch the run is closed and rejected server-side. |
+| **Personal cart** | One cart per account, up to 12 dishes and 6 units of one dish. No member list, no shares, no payer rotation. |
+| **Direct payment** | One UPI/card authorisation per order at checkout. Server re-prices every line, fee, GST and the late fee; the browser cannot invent a total. |
+| **Live tracking** | Server-owned 8-stage machine (PLACED → BATCHING → COOKING → RIDER_ASSIGNED → PICKED_UP → EN_ROUTE → AT_DROP → DELIVERED), Leaflet map with a canvas fallback, rider GPS, event feed, ETA countdown. |
+| **OTP handover** | A random 4-digit OTP per order, visible only to the owner and their claimed rider. Delivery completes **only** when the rider types it. Wrong OTP is rejected. |
+| **Delivery app** | Open-run pool with one-tap claim; claiming a whole run atomically hides it from every other partner. GPS via `watchPosition` (or a manual "share my location" fallback). Per-order stage buttons and chat. |
+| **Messages** | Per-order customer ↔ rider thread, scoped to the two parties (plus admin), delivered through the live SSE stream. |
+| **Email** | Real Resend delivery when `RESEND_API_KEY` is set; otherwise every template renders in `/mailbox` and the admin outbox. Receipt, handover, paid, welcome and ops templates. |
+| **Admin** | Every order with assign-partner, advance, cancel, resend, handover-mail; fleet status/earnings; all messages; test email + resend; create/reset/delete customers; open-runs pause; late-fee and per-item controls; announcement banner; CSV exports; JSON snapshot. |
+| **Privacy** | Owner / claimed-partner / admin order views, private bearer token for guest tracking, aggregate-only public pulse. See [Privacy](#privacy-and-security). |
+| **Persistence** | Postgres (`DATABASE_URL`) or an atomic JSON file. v3 group-cart orders migrate to the direct-payment model on first boot without deleting users. |
+| **Resilience** | SSE with polling fallback, optimistic chat, map fallback, simulated email/MCP when keys are absent. |
 
-Not a clickable mock. A Next.js 15 / React 19 application with a durable store, scrypt auth, a server-owned order state machine, Server-Sent Events, a searchable catalogue and four separate dashboards.
+---
 
-- **Catalogue** — 12 kitchens · 72 dishes · 19 photographs · categories · six curated collections · veg / non-veg / bestseller / budget filters · per-item quantity caps · item detail sheets with macros, spice, prep time and pairings.
-- **Discovery** — universal search across dishes, kitchens and pages (`⌘K`), a full search page with tabs and recent searches, and collection rails ("Under ₹150", "Open past midnight", "Pure veg", "Feeds four").
-- **Ordering** — per-member shared cart, live fee ladder, coupons, tips, hub vs doorstep, four-step checkout (review → split → pay → confirmation) with a UPI authorisation mock.
-- **Realtime** — every order, stage, rider position and payment is one SSE snapshot; the tracker, student dashboard, ops wall and admin console all read the same row.
-- **Dashboards** — student account, circle insights, live ops wall and a platform admin console with funnel, kitchen performance, hub load and JSON export.
-- **Comms** — real Resend email when a key exists, otherwise the same HTML rendered in an in-app mailbox.
+## The rules, in one screen
 
-### Product tour
+1. **A run is a time window.** Cut-off → dispatch → arrival. Ids embed the dispatch epoch, so the server validates the window; a client timestamp is never trusted.
+2. **Late is explicit.** A scheduled run between cut-off and dispatch is still joinable, with the late fee shown before payment and stored on the order. The express run is never late.
+3. **One person, one cart, one payment.** No split, no shares, no dues. Batching reduces the delivery fee, nothing else.
+4. **OTP closes the loop.** Only the assigned partner can complete the handover, and only with the 4 digits on the student's tracker.
+5. **A run belongs to one partner.** Claims are atomic: the first partner wins; the run disappears from everyone else's pool.
+6. **Admin can stop the world.** Pausing runs blocks new checkouts immediately, server-side.
 
-| Route | What it does |
-|---|---|
-| `/` | Cinematic intro, live order card, survey evidence, unit economics, MCP rails |
-| `/store` | Discovery home: categories, collections, bestsellers, 12 kitchens, filters, sort |
-| `/store/[id]` | Restaurant page: hero, offers, menu search, veg/bestseller/budget filters, cart |
-| `/collections/[slug]` | "View all" rails — bestsellers, under ₹150, late night, pure veg, sharing, new |
-| `/search` | Universal search with dish/kitchen tabs, trending chips, recent searches |
-| `/circle` | Members, invite code + real QR, drop-point choice, streak, batch window |
-| `/copilot` | Cart-aware agent; every Swiggy MCP tool call shown as a trace |
-| `/checkout` | Four-step flow: review → UPI split → payment → confirmation |
-| `/track` | Live map, server-driven stages, SSE updates, per-member **Pay** buttons |
-| `/account` | Student dashboard: live + past orders, saved dishes, addresses, payments, settings |
-| `/dashboard` | Circle insights: streak, savings, order habits |
-| `/ops` | Live ops wall: fleet map, hub capacity, coalesced kitchen prep list |
-| `/admin` | Platform analytics: GMV, meals, funnel, kitchen table, hub load, export JSON |
-| `/mailbox` | Every receipt / invite / nudge, rendered in full |
-| `/impact` | Interactive campus P&L — the same functions the deck uses |
-| `/docs` | Architecture, env vars, sources, 90-second demo script |
-| `/login` | Sign up, sign in, or a one-tap demo student |
-| `/deck/index.html` | The animated 5-slide deck, presentable full-screen from the app |
+---
 
-### What you can actually do
-
-- Browse 12 kitchens, filter by category/veg/sort, open a dish sheet, hit a per-item limit.
-- Add dishes as different floor-mates and watch delivery fall ₹59 → ₹32 → ₹9.
-- Search "biryani" and get 14 results across dishes and kitchens; press `⌘K` anywhere.
-- Apply `CAMPUS50` / `FIRSTCIRCLE` / `HOSTEL10` / `LATE15`, tip, switch hub/doorstep.
-- Place an order through the four-step checkout, get a pickup code and an emailed receipt.
-- Open `/track?id=…` in one tab and `/ops` in another: both move together.
-- Tap **Pay** on a member's share — tracker, account, ops and admin all update.
-- Sign up, order, sign out, sign back in: history survives a restart.
-- Export the admin analytics as JSON.
-
-Demo student: **`arjun@campus.edu` / `circles123`** (or the one-tap button on `/login`). The demo account ships with order history so the dashboards are populated on first load.
-
-## 3. Architecture
-
-```
-┌──────────────────────── Browser (React 19) ─────────────────────────────┐
-│ /store/[id] /collections /search /checkout /track /account /admin /ops   │
-│     cart context (localStorage)        EventSource(/api/stream)          │
-└──────────────┬───────────────────────────────────────┬───────────────────┘
-               │ fetch (JSON)                          │ SSE snapshot / 1.2s
-┌──────────────▼───────────────────────────────────────▼───────────────────┐
-│ Next.js route handlers (Node runtime)                                    │
-│  /api/orders  /api/orders/[id]  /api/orders/[id]/pay  /api/stream        │
-│  /api/search  /api/stats        /api/auth             /api/mail          │
-│  /api/copilot /api/mcp          /api/email            /api/invite/[code] │
-├──────────────────────────────────────────────────────────────────────────┤
-│ lib/orders.ts   state machine, route geometry, ETA, ops maths            │
-│ lib/pricing.ts  fee ladder, quote, coupon, campus model (one source)     │
-│ lib/data.ts     catalogue, categories, collections, search index         │
-│ lib/db.ts       durable JSON store + atomic writes                       │
-│ lib/auth.ts     scrypt hashes, HTTP-only sessions                       │
-│ lib/mcp.ts      JSON-RPC client for Swiggy MCP + simulator              │
-│ lib/email.ts    Resend templates + in-app mailbox capture               │
-└──────────────────────────────┬───────────────────────────────────────────┘
-                               │
-                        data/db.json  (runtime, gitignored)
-```
-
-### The order lifecycle
-
-The server owns time. A stage is a pure function of `createdAt`, so no two clients can disagree and a refresh never resets the journey. The demo clock runs at **8×** (~4 minutes end to end).
-
-| Stage | At | What happens |
-|---|---|---|
-| `PLACED` | 0s | UPI split opened, receipt queued |
-| `BATCHING` | 10s | Cart coalesced into one kitchen run |
-| `COOKING` | 28s | One prep list, bags labelled per student |
-| `RIDER_ASSIGNED` | 65s | Named rider, vehicle, rating |
-| `PICKED_UP` | 82s | Sealed and temperature-logged |
-| `EN_ROUTE` | 100s | Rider interpolated along a real road polyline |
-| `AT_HUB` | 220s | Partner counter scans the batch in |
-| `READY` | 245s | Pickup code becomes valid |
-
-Seeded campus orders roll forward automatically when they finish, so the ops wall is never empty during a demo.
-
-### Realtime
-
-`/api/stream` is a Server-Sent Events endpoint returning a full snapshot (orders + ops aggregates) every 1.2 s. Each tab holds one `EventSource` (`lib/useLive.ts`). Mutations write to the store; the next frame carries the new state to every client. The map position, stage and ETA all come from the same row — there is no client-side theatre.
-
-### Pricing
-
-`lib/pricing.ts` is the only place a fee is computed. App, deck and model all read it.
-
-```
-unlockLadder(heads, uniqueItems, streakDays)     // 2+, 4+, 8 dishes, 5-day streak
-feeFor(mode, heads, uniqueItems, streakDays)     // max(9, base − unlocked)
-couponDiscount(code, itemTotal)                  // validated again on the server
-buildQuote(lines, circle, mode, tip, coupon)     // GST + per-member UPI shares
-modelCampus({ campuses, mealsPerDay, adoption }) // GOV, cost per meal, savings
-```
-
-Numbers used in the deck and the app (55% adoption, 3 campuses, 620 meals/day/campus):
-
-| Metric | Today | Circles |
-|---|---|---|
-| Delivery fee on a group basket | ₹59 | **₹9** |
-| Basket | ₹178 / student | **₹486 / 3.4 people** |
-| Rider cost per order | ₹55 | **₹15.1** |
-| Delivery cost per meal | ₹55 | **₹23.3 (−58%)** |
-| Rider trips / campus / day | 620 | **417 (−33%)** |
-| Meals / campus / day | 620 | **750 (+21%)** |
-| GOV / year at 3 campuses | — | **₹12.8 Cr** |
-| Pilot payback | — | **114 days on ₹19 L** |
-
-### Accounts and storage
-
-Users live in `data/db.json` with salted **scrypt** hashes and an HTTP-only session cookie (`sc_session`). Orders, UPI shares and savings attach to the user id, not a browser tab. One JSON file with atomic writes — deliberately boring, survives restarts, easy to swap for Postgres later (`lib/db.ts` is the only file that touches storage).
-
-### Email
-
-`lib/email.ts` renders five templates (receipt, invite, pickup, nudge, ops). With `RESEND_API_KEY` set they are sent through Resend; without it the same HTML is captured in `/mailbox`. Nothing in the UI depends on a key.
-
-### Swiggy MCP
-
-`lib/mcp.ts` is a JSON-RPC 2.0 client for `mcp.swiggy.com/food` (Streamable HTTP, OAuth 2.1 + PKCE, no static key). Tools used: `get_food_cart`, `search_restaurants`, `update_food_cart`, `place_food_order`, `track_food_order`. With no token the same code path runs against a deterministic simulator and labels itself `simulate` in the UI. The copilot always calls `get_food_cart` first, so answers are grounded in the actual cart.
-
-## 4. API reference
-
-| Endpoint | Method | Purpose |
-|---|---|---|
-| `/api/search?q=&limit=&type=` | GET | Universal search over 72 dishes and 12 kitchens, with index counts |
-| `/api/stats` | GET | Admin analytics: totals, stage funnel, kitchen performance, top dishes, hub load, 20-minute volume |
-| `/api/orders` | GET | Orders + ops snapshot; `?scope=mine` for the session user |
-| `/api/orders` | POST | Validates items, recalculates fees server-side, writes the order, emails the receipt |
-| `/api/orders/[id]` | GET | One order with its derived stage |
-| `/api/orders/[id]/pay` | POST | Marks a member's UPI share paid |
-| `/api/stream?scope=` | GET | SSE snapshot every 1.2 s |
-| `/api/auth` | GET/POST | Session, login, signup, logout |
-| `/api/mail` | GET | Rendered mailbox |
-| `/api/email` | POST | Render or send a receipt/invite/pickup/nudge |
-| `/api/invite/[code]/qr` | GET | Real PNG QR for a circle invite |
-| `/api/copilot` | POST | Cart-aware planner + tool trace |
-| `/api/mcp` | GET/POST | MCP status and tool proxy |
-
-## 5. Run it locally
+## Quick start
 
 ```bash
 npm ci
-cp .env.example .env.local     # optional: everything works without keys
+cp .env.example .env.local     # optional — everything runs without keys
 npm run dev                    # http://localhost:3000
 ```
 
 Production:
 
 ```bash
-npm run build && npm run start
+npm run build
+npm run start                  # binds 0.0.0.0:3000
 ```
 
-Suggested first five minutes:
+Node 20+. No database needed for a demo: the JSON store is created at `data/db.json`.
 
-1. `/store` — filter, open a dish sheet, add two dishes as different members.
-2. `/checkout` — apply `CAMPUS50`, walk the four steps, place the order.
-3. `/track` — watch the stage machine, pay a pending share.
-4. `/ops` in a second tab — same order, live.
-5. `/admin` — the analytics the order just changed.
+### Demo accounts
 
-### Environment variables
+| Role | Credentials | Where |
+| --- | --- | --- |
+| Student | `arjun@campus.edu` / `circles123` | `/login` (or the demo button) |
+| Partner | `9000041122` / `rider123` | `/delivery` |
+| Partner 2/3 | `9000041123`, `9000041124` / `rider123` | `/delivery` |
+| Admin | password `circles2026` | `/admin` |
 
-Everything is optional; the app degrades to labelled simulators.
+The seed creates three live orders (one per partner-claimable state) and three delivered history orders for the demo student. Seeded handover OTPs are shown on the tracker and in admin.
 
-| Variable | Purpose |
-|---|---|
-| `RESEND_API_KEY` | Send real transactional email through Resend |
-| `EMAIL_FROM` | Verified sender, e.g. `Swiggy Circles <circles@yourdomain.in>` |
-| `SWIGGY_MCP_URL` | MCP endpoint (default `https://mcp.swiggy.com/food`) |
-| `SWIGGY_MCP_ACCESS_TOKEN` | OAuth 2.1 access token for live MCP calls |
-| `OPENAI_API_KEY` | Optional LLM phrasing for the copilot (numbers still come from tools) |
-| `OPENAI_BASE_URL`, `OPENAI_MODEL` | Optional overrides for an OpenAI-compatible endpoint |
-| `SC_DB_DIR` | Optional directory for `db.json` (defaults to `./data`, `/tmp` on Vercel) |
+> Change `ADMIN_PASSWORD` and `DELIVERY_PIN` before any real deployment. The defaults exist only so a fresh clone works.
 
-Never commit `.env.local`; it is gitignored. See [`.env.example`](.env.example).
+---
 
-## 6. Deploy
+## Environment
 
-**Vercel (recommended).** A ready [`vercel.json`](vercel.json) is included.
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | no | Postgres connection string. Unset → JSON store. |
+| `PG_POOL_MAX` | no | Pool size per instance (default 5). |
+| `SC_DB_DIR` | no | Override the JSON store directory (default `./data`). |
+| `ADMIN_PASSWORD` | production | Staff console password. |
+| `ADMIN_SESSION_SECRET` | recommended | HMAC key for the admin cookie (falls back to the password). |
+| `DELIVERY_PIN` | production | Shared partner PIN (default `rider123`). |
+| `RESEND_API_KEY` | no | Real transactional email. |
+| `EMAIL_FROM` | with Resend | Verified sender, e.g. `Swiggy Circles <circles@yourdomain.in>`. |
+| `EMAIL_REPLY_TO` | no | Reply-to address. |
+| `APP_URL` | recommended | Public origin for links/QR. |
+| `SWIGGY_MCP_URL` / `SWIGGY_MCP_ACCESS_TOKEN` | no | Live Swiggy MCP; otherwise deterministic simulator. |
+| `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `OPENAI_MODEL` | no | Optional phrasing for the copilot; numbers always come from tools. |
+
+Full deployment walkthrough: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
+
+---
+
+## API surface
+
+| Route | Methods | Access |
+| --- | --- | --- |
+| `/api/auth` | POST, GET, DELETE | public (rate-limited) |
+| `/api/orders` | GET, POST | owner / private token / signed-in checkout |
+| `/api/orders/[id]` | GET, PATCH | owner, claimed partner, admin |
+| `/api/runs` | GET | public (aggregate counts only) |
+| `/api/stream` | GET (SSE) | public pulse, owner, partner, admin scopes |
+| `/api/messages` | GET, POST | owner + claimed partner |
+| `/api/delivery/auth` | POST, GET, DELETE | partner phone + PIN |
+| `/api/delivery/accept` | POST | partner session, atomic claim |
+| `/api/delivery/update` | POST | partner session: stage, location, OTP |
+| `/api/mail` | GET | own receipts / admin |
+| `/api/email` | GET, POST | own address / admin |
+| `/api/admin/login` | POST, GET, DELETE | password gate |
+| `/api/admin/overview` | GET | admin |
+| `/api/admin/orders` | PATCH | admin actions |
+| `/api/admin/settings` | PUT, POST | admin rules + snapshot |
+| `/api/admin/users` | POST, PATCH, DELETE | admin |
+| `/api/admin/mail` | GET, POST | admin outbox |
+| `/api/admin/export` | GET | admin CSV/JSON |
+| `/api/stats` | GET | aggregate platform stats |
+
+All responses are `no-store`. Mutating routes are same-origin and rate-limited.
+
+---
+
+## Privacy and security
+
+- **Order views are computed server-side** in `lib/privacy.ts`: `publicOrder` strips `accessToken`, email, payment reference, OTP and exact rider coordinates from anyone who is not the owner, the claimed partner or an admin.
+- **A tracker needs proof**: the signed-in owner, the claimed partner, an admin session, or the private token returned once at order creation. A wrong token returns an empty list — never another student's order.
+- **The public feed is aggregate**: active/ready counts, batches, riders, meals saved. No names, ids, emails, rooms or money.
+- **Partner scoping**: a partner sees only their own claimed run in `/api/stream?scope=delivery`; the open pool is aggregate run metadata (slot, count, meals) until claimed.
+- **Passwords** use scrypt with per-user salts; sessions are HTTP-only, SameSite=Lax, `Secure` in production, with durable server-side records.
+- **Admin cookies** are HMAC-signed (`ADMIN_SESSION_SECRET`), HTTP-only, and expire in 12 hours.
+- **Headers** (CSP, frame-ancestors, nosniff, referrer policy, permissions policy) are set in `next.config.mjs`.
+- **No PII in the client bundle**: keys live only in server env.
+
+---
+
+## Project layout
+
+```
+app/
+  page.tsx                 landing + live campus pulse
+  store/                   menu, categories, filters
+  checkout/                review → pay → confirmation (late fee, OTP)
+  track/                   live map, chat, OTP, receipt
+  account/                 orders, saved, payments, settings
+  dashboard/               student home
+  delivery/                partner app (claim, GPS, stages, chat)
+  admin/                   god-mode console (password gate)
+  docs/                    in-product guide
+  api/                     auth, orders, runs, stream, messages, delivery, admin
+components/                Shell, cart, quote, dish cards, maps, admin console
+lib/                       domain: pricing, slots, orders, privacy, email, auth, db
+  types.ts  pricing.ts  slots.ts  orders.ts  delivery.ts  seed.ts
+  privacy.ts  limits.ts  email.ts  db.ts  pg.ts  auth.ts  admin.ts  mcp.ts
+docs/DEPLOY.md             production deployment guide
+tools/                     deck builder + verification scripts
+```
+
+---
+
+## Scripts
 
 ```bash
-npm i -g vercel
-vercel link
-vercel env add RESEND_API_KEY production     # optional
-vercel --prod
+npm run dev        # development
+npm run build      # production build
+npm run start      # production server
+npx tsc --noEmit   # type check
 ```
 
-**Docker / any Node host.** A multi-stage [`Dockerfile`](Dockerfile) is included.
+---
 
-```bash
-docker build -t swiggy-circles .
-docker run -p 3000:3000 -v circles-data:/app/data swiggy-circles
-```
+## Verification performed
 
-Storage caveat: Vercel's filesystem is read-only, so `lib/db.ts` writes to `/tmp/swiggy-circles` when `VERCEL` is set — data survives warm invocations but not cold starts. For a persistent deployment, point `lib/db.ts` at Postgres/Neon or run the Docker image with a volume.
+- `npx tsc --noEmit` — clean.
+- `npm run build` — production build succeeds (all routes compiled).
+- Live API smoke test on the production server: demo sign-in; order placement with server pricing; open-run claim; wrong OTP rejected; correct OTP marks delivery; customer/rider chat both directions; private token required for tracking; foreign token returns no orders; anonymous admin API returns 401; admin overview returns totals, fleet, messages and mail.
+- Pages `/`, `/store`, `/checkout`, `/track`, `/delivery`, `/admin`, `/docs`, `/login` return 200.
 
-**Keep the deployment private** (Vercel Authentication or a private host) until Swiggy approves public use, per the competition brief. Full steps: [`docs/DEPLOY.md`](docs/DEPLOY.md).
+Not verified: real Resend delivery (no key), a live Swiggy MCP session (no token), and a real Postgres instance (JSON store used locally). Browser visuals were checked through the local preview, not on a deployed host.
 
-## 7. Repository map
+---
 
-```
-app/                   routes + API handlers (18 pages, 12 API routes, plus not-found)
-  api/search/          catalogue search
-  api/stats/           admin analytics
-  api/orders/          create/list, single, pay
-  api/stream/          SSE snapshot
-  api/auth/            signup/login/session/logout
-  api/invite/          real QR PNG
-components/            Shell (⌘K), DishCard, DishSheet, RestaurantCard, CircleCart,
-                       LiveMap, CinematicIntro, QuotePanel, UI kit
-lib/                   data, pricing, orders, db, auth, mcp, email, copilot, seed
-tools/                 build_deck.py, preview_deck.py, fonts, deck assets
-docs/                  RESEARCH, SOURCES, DEPLOY, PRESENTATION, VERIFICATION, CHECKLIST
-deliverables/          PPTX, animated deck, previews, screenshots, zips
-public/food/           19 photographs used by the catalogue and deck
-data/db.json           runtime database (created on first run, gitignored)
-```
+## Known limitations
 
-## 8. Verification
+- Payments are authorisation **simulations**; no PSP is wired. The interface is ready for a real UPI collect flow.
+- Rider GPS in production requires the browser permission; the fallback is a manual coordinate capture.
+- The JSON store is single-instance. Use Postgres (`DATABASE_URL`) for multi-instance/serverless deployments; the schema is created automatically.
+- SSE on serverless platforms is time-limited; the client falls back to polling automatically.
+- Email requires a verified Resend domain; the default `onboarding@resend.dev` only delivers to the account owner.
 
-Verified in this environment (1 Dec 2026):
+---
 
-- `npx tsc --noEmit` clean; `npm run build` succeeds with 31 routes (18 pages, 12 API routes, not-found); all pages return 200.
-- Next.js upgraded **15.5.6 → 15.5.29** to clear the React Flight RCE advisory and the Server Components DoS/source-exposure advisories (`npm audit` clean for `next`).
-- Catalogue: 12 kitchens, 72 dishes, 0 broken images across store, restaurant, search and collections.
-- Search API returns ranked dish + kitchen hits; admin `/api/stats` returns live aggregates.
-- Order create → store row → SSE frame → payment mutation, exercised with curl.
-- Signup, session cookie, session read, duplicate-email rejection.
-- Receipt rendered and captured in `/api/mail`; QR endpoint returns `image/png`.
-- Deck: 5 slides, speaker notes on all five, custom renderer reports no text overflow.
-- Animated deck: 5 slides navigate correctly in a real browser, 0 broken assets.
+## Credits
 
-**Not verified:** real Resend delivery (no key here), live Swiggy MCP calls (no OAuth token), LLM phrasing (no key), the PPTX opened in desktop PowerPoint (no PowerPoint/LibreOffice available; a custom renderer was used for layout), and mobile layout on physical devices.
-
-## 9. Competition mapping
-
-| Required section | Slide | In the product |
-|---|---|---|
-| Campus insight | 1 | `/` survey evidence, `docs/RESEARCH.md` |
-| Proposed solution | 2 | `/store`, `/circle`, `/copilot`, `lib/pricing.ts` |
-| User journey & experience | 3 | the screens in `deliverables/shots-v3`, `/track`, `/mailbox` |
-| Business impact | 4 | `/impact` live model, `lib/pricing.ts → modelCampus` |
-| Execution plan | 5 | 12-week pilot, budget, gates, `/admin` |
-
-Built with Next.js 15.5.29, React 19, TypeScript and Tailwind v4. No UI framework, no chart library, no database server — the prototype is deliberately small enough to read in an afternoon.
-
-*Photography is AI-generated for this student concept; no real restaurant or Swiggy asset is used.*
+Built by a student team for Swiggy Food for Thought 2.0. Campus: A.V.V. Chennai — Block C. Primary research, assumptions and sources are in the pitch deck and `docs/`.

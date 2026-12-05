@@ -1,23 +1,43 @@
+import { isAdmin } from "@/lib/admin";
 import { getSessionUser } from "@/lib/auth";
-import { dbReady, readDB, writeDB } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
-import { publicOrder, opsSnapshot, sweepPayments } from "@/lib/orders";
+import { dbReady, readDB } from "@/lib/db";
+import { getSessionPartner } from "@/lib/delivery";
+import { opsSnapshot, publicOrder, batchInfo, routeDistanceKm, routeFor } from "@/lib/orders";
+import { canSeeOrder, publicPulse, type Viewer } from "@/lib/privacy";
 import { ensureSeedOrders } from "@/lib/seed";
+import type { PublicOrder } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// Server-Sent Events: one connection, a snapshot every second. The state
-// machine lives on the server (derived from each order's dispatch time), so
-// every tab — student, friend, ops console — renders the same stage at the same
-// time. The stream is also where time-based side effects run: unpaid shares
-// expire, and the "food is ready" email fires exactly once.
+/**
+ * Server-Sent Events: one connection, a snapshot roughly every second.
+ *
+ * Scopes are enforced here, on the server:
+ *   mine     → only the signed-in student's own orders
+ *   order    → one order, only with its private access token
+ *   public   → no order rows at all; a campus pulse
+ *   delivery → the partner's claimed orders plus the open-run pool, no names
+ *   admin    → the password-gated console, all rows
+ */
 export async function GET(req: Request) {
   await dbReady();
   ensureSeedOrders();
   const url = new URL(req.url);
-  const scope = url.searchParams.get("scope") ?? "all";
+  const requested = url.searchParams.get("scope") ?? "mine";
+  const orderId = url.searchParams.get("id");
+  const token = url.searchParams.get("token");
   const user = await getSessionUser();
+  const admin = await isAdmin();
+  const partner = await getSessionPartner();
+  const scope = admin && requested === "admin" ? "admin" : requested;
+  const viewer: Viewer = admin
+    ? { kind: "admin" }
+    : partner
+      ? { kind: "partner", partnerId: partner.id }
+      : user
+        ? { kind: "owner", userId: user.id }
+        : { kind: "public" };
   const encoder = new TextEncoder();
 
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -30,46 +50,54 @@ export async function GET(req: Request) {
         if (closed || ticking) return;
         ticking = true;
         try {
-          // Time-based side effects, at most one sweep per tick.
-          const snapshot = readDB();
-          let expiredSomething = false;
-          for (const o of snapshot.orders) expiredSomething = sweepPayments(o) || expiredSomething;
-          if (expiredSomething) writeDB((d) => { for (const o of d.orders) sweepPayments(o); });
-
-          const toMail: { id: string; email: string; code: string; dropPoint: string }[] = [];
-          for (const o of snapshot.orders) {
-            const elapsed = (Date.now() - new Date(o.dispatchISO || o.createdAt).getTime()) / 1000;
-            if (elapsed >= 245 && !o.pickupMailSent) {
-              toMail.push({ id: o.id, email: o.email, code: o.code, dropPoint: o.dropPointName });
-            }
-          }
-          for (const m of toMail.slice(0, 3)) {
-            const sent = await sendEmail("pickup", m.email, {
-              code: m.code,
-              dropPoint: m.dropPoint,
-              temp: 66,
-              walkMins: 3,
-            });
-            if (sent.ok || sent.simulated) {
-              writeDB((d) => {
-                const o = d.orders.find((x) => x.id === m.id);
-                if (o) o.pickupMailSent = true;
-              });
-            }
-          }
-
           const db = readDB();
-          const orders = db.orders
-            .slice()
-            .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))
-            .filter((o) => (scope === "mine" && user ? o.userId === user.id : true))
-            .slice(0, 40)
-            .map((o) => publicOrder(o));
+          const sorted = db.orders.slice().sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+          const all = sorted.map((o) => publicOrder(o, Date.now(), batchInfo(db.orders, o.slotId ?? "now")));
+
+          let visible: PublicOrder[] = [];
+          if (scope === "admin") visible = all;
+          else if (scope === "public") visible = [];
+          else if (scope === "delivery") {
+            visible = all.filter((o) => o.partnerId === partner?.id);
+          } else if (scope === "order") {
+            visible = all.filter((o) => o.id === orderId && canSeeOrder(o, viewer, token)).slice(0, 1);
+          } else {
+            visible = all.filter((o) => canSeeOrder(o, viewer));
+          }
+
+          // Open pool for the delivery app: runs nobody has claimed yet.
+          const available =
+            scope === "delivery"
+              ? [...new Set(all.filter((o) => !o.partnerId && !o.cancelledAt && o.stage !== "DELIVERED").map((o) => o.slotId ?? "now"))]
+                  .map((slotId) => {
+                    const rows = all.filter((o) => (o.slotId ?? "now") === slotId && !o.cancelledAt && !o.partnerId);
+                    const first = rows[0];
+                    return {
+                      slotId,
+                      label: first?.slotLabel ?? "Campus run",
+                      window: first?.slotWindow ?? "Fastest run",
+                      dispatchISO: first?.dispatchISO ?? new Date().toISOString(),
+                      slotStatus: (first?.batch.size ?? 0) > 0 ? "open" : "open",
+                      orders: rows.length,
+                      meals: rows.reduce((s, o) => s + o.headcount, 0),
+                      itemCount: rows.reduce((s, o) => s + o.itemCount, 0),
+                      dropPoints: [...new Set(rows.map((o) => o.dropPointName.split("—")[0].trim()))],
+                      payout: 40 + rows.length * 9,
+                      distanceKm: routeDistanceKm(routeFor(rows[0]?.restaurantIds[0] ?? "r1")),
+                      otpHint: false,
+                    };
+                  })
+                  .sort((a, b) => +new Date(a.dispatchISO) - +new Date(b.dispatchISO))
+              : [];
+
           const payload = {
-            orders,
-            ops: opsSnapshot(orders),
+            orders: visible.slice(0, 60),
+            pulse: publicPulse(all),
+            ops: scope === "admin" ? opsSnapshot(all) : null,
+            runs: available,
+            partner: scope === "delivery" ? partner : undefined,
             user,
-            expiredSomething,
+            scope,
             at: new Date().toISOString(),
           };
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));

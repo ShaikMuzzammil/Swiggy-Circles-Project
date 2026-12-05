@@ -13,13 +13,13 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import fs from "node:fs";
 import path from "node:path";
-import type { MailRecord, StoredOrder, StoredUser } from "./types";
+import type { ChatMessage, DeliveryPartner, MailRecord, StoredOrder, StoredUser } from "./types";
 import { loadSnapshot, pgConfigured, saveSnapshot } from "./pg";
 
 export interface AdminSettings {
   openRuns: boolean;
-  autoCancelUnpaid: boolean;
-  paymentWindowMin: number;
+  /** Charged when a customer joins a run after its kitchen cut-off. */
+  lateFee: number;
   maxPerItem: number;
   supportEmail: string;
   announcement: string;
@@ -28,8 +28,7 @@ export interface AdminSettings {
 
 export const DEFAULT_SETTINGS: AdminSettings = {
   openRuns: true,
-  autoCancelUnpaid: true,
-  paymentWindowMin: 10,
+  lateFee: 25,
   maxPerItem: 6,
   supportEmail: "circles@campus.edu",
   announcement: "",
@@ -41,6 +40,9 @@ export interface DB {
   orders: StoredOrder[];
   mail: MailRecord[];
   sessions: { token: string; userId: string; exp: number }[];
+  partners: DeliveryPartner[];
+  partnerSessions: { token: string; partnerId: string; exp: number }[];
+  messages: ChatMessage[];
   settings: AdminSettings;
   meta: { createdAt: string; version: number };
 }
@@ -59,8 +61,11 @@ const EMPTY: DB = {
   orders: [],
   mail: [],
   sessions: [],
+  partners: [],
+  partnerSessions: [],
+  messages: [],
   settings: { ...DEFAULT_SETTINGS },
-  meta: { createdAt: new Date().toISOString(), version: 3 },
+  meta: { createdAt: new Date().toISOString(), version: 4 },
 };
 
 let cache: DB | null = null;
@@ -84,14 +89,48 @@ export function dbStatus() {
   };
 }
 
+/**
+ * v3 stored shared-bill orders (`payments[]`, no OTP, no partner). They are
+ * migrated rather than dropped so a real account keeps its history: the first
+ * payment becomes the single direct payment and a handover code is generated.
+ */
+function migrateOrder(raw: StoredOrder & { payments?: { amount: number; status: string; name: string; vpa: string }[] }) {
+  if (raw.payment) return raw;
+  const lines = raw.lines ?? [];
+  const itemTotal = raw.itemTotal ?? lines.reduce((s, l) => s + l.price * l.qty, 0);
+  return {
+    ...raw,
+    itemTotal,
+    deliveryFee: raw.deliveryFee ?? 9,
+    platformFee: raw.platformFee ?? 4,
+    gst: raw.gst ?? 0,
+    discount: raw.discount ?? 0,
+    tip: raw.tip ?? 0,
+    lateFee: raw.lateFee ?? 0,
+    handoverOtp: raw.handoverOtp ?? String(1000 + Math.floor(Math.random() * 9000)),
+    payment: raw.payment ?? {
+      method: "UPI",
+      status: "paid",
+      amount: raw.total ?? itemTotal,
+      at: raw.createdAt,
+      ref: `migrated-${raw.id}`,
+    },
+  } as StoredOrder;
+}
+
 function normalize(parsed: Partial<DB> | null | undefined): DB {
   return {
     users: Array.isArray(parsed?.users) ? parsed!.users : [],
-    orders: Array.isArray(parsed?.orders) ? parsed!.orders : [],
+    orders: Array.isArray(parsed?.orders)
+      ? (parsed!.orders as (StoredOrder & { payments?: { amount: number; status: string; name: string; vpa: string }[] })[]).map(migrateOrder)
+      : [],
     mail: Array.isArray(parsed?.mail) ? parsed!.mail : [],
     sessions: Array.isArray(parsed?.sessions) ? parsed!.sessions : [],
+    partners: Array.isArray(parsed?.partners) ? parsed!.partners : [],
+    partnerSessions: Array.isArray(parsed?.partnerSessions) ? parsed!.partnerSessions : [],
+    messages: Array.isArray(parsed?.messages) ? parsed!.messages : [],
     settings: { ...DEFAULT_SETTINGS, ...(parsed?.settings ?? {}) },
-    meta: parsed?.meta ?? { createdAt: new Date().toISOString(), version: 3 },
+    meta: parsed?.meta ?? { createdAt: new Date().toISOString(), version: 4 },
   };
 }
 
@@ -169,14 +208,34 @@ export function dbReady(): Promise<void> {
   return hydrating;
 }
 
-/** Force a snapshot write now (used by the admin export and by tests). */
+/** Force a snapshot write now (used by the admin export, auth and orders). */
 export async function flushDB() {
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
-    await saveSnapshot(load());
   }
   if (saveInFlight) await saveInFlight;
+  if (pgConfigured()) {
+    try {
+      await saveSnapshot(load());
+      lastSavedAt = new Date().toISOString();
+      lastDbError = null;
+    } catch (err) {
+      lastDbError = err instanceof Error ? err.message : "postgres write failed";
+      console.error("[db] postgres flush failed", lastDbError);
+    }
+  }
+}
+
+/**
+ * Write and wait for durable storage. Use for anything a session depends on
+ * (sign-in, sign-up, placing an order): the response must not reach the browser
+ * before Postgres has the row, or a serverless freeze eats it.
+ */
+export async function writeDBAsync(mutate: (db: DB) => void): Promise<DB> {
+  const db = writeDB(mutate);
+  await flushDB();
+  return db;
 }
 
 export function readDB(): DB {

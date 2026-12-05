@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Mode = "login" | "signup";
 
@@ -15,6 +15,13 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [next, setNext] = useState("/account");
+
+  // The cart lives in localStorage, so a sign-in detour never loses an order.
+  useEffect(() => {
+    const n = new URLSearchParams(window.location.search).get("next");
+    if (n && n.startsWith("/")) setNext(n);
+  }, []);
 
   async function submit(action: Mode | "demo") {
     setBusy(true);
@@ -27,10 +34,11 @@ export default function LoginPage() {
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j?.error ?? "Could not sign in.");
-      router.push("/dashboard");
+      router.push(next);
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not sign in.");
+    } finally {
       setBusy(false);
     }
   }
@@ -38,24 +46,24 @@ export default function LoginPage() {
   return (
     <div className="relative mx-auto grid w-full max-w-[1100px] gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_420px] lg:py-20">
       <div className="hidden lg:block">
-        <span className="pill pill-brand">The account layer</span>
+        <span className="pill pill-brand">Your account</span>
         <h1 className="display mt-6 text-[clamp(2.6rem,4.6vw,4rem)]">
-          Your circle,
+          Your orders,
           <br />
-          your streak,
+          your OTP,
           <br />
-          <span className="gradient-text">your savings.</span>
+          <span className="gradient-text">your history.</span>
         </h1>
         <p className="mt-5 max-w-md text-[13.5px] leading-relaxed text-[var(--color-soft)]">
-          Accounts are stored in the prototype&rsquo;s own database with salted scrypt hashes and an HTTP-only session
-          cookie. Orders, UPI shares and savings attach to the account, not to a browser tab.
+          Your account is stored in the app database with a salted scrypt hash and an HTTP-only session cookie. Orders,
+          receipts and runs attach to the account — not to a browser tab.
         </p>
 
         <div className="mt-10 space-y-3">
           {[
             ["Orders persist", "every batch, receipt and pickup code"],
             ["Streaks carry over", "5 days unlocks a permanent ₹4 off"],
-            ["Savings tracked", "what the circle kept vs ordering alone"],
+            ["Savings tracked", "what batching kept vs ordering alone"],
           ].map(([t, d]) => (
             <div key={t} className="flex items-start gap-3">
               <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[var(--color-mint)]/15 text-[10px] text-[var(--color-mint)]">✓</span>

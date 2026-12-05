@@ -19,8 +19,7 @@ export async function PUT(req: Request) {
 
   const next: Partial<AdminSettings> = {
     openRuns: Boolean(body?.openRuns),
-    autoCancelUnpaid: Boolean(body?.autoCancelUnpaid),
-    paymentWindowMin: Math.max(1, Math.min(60, Number(body?.paymentWindowMin) || DEFAULT_SETTINGS.paymentWindowMin)),
+    lateFee: Math.max(0, Math.min(200, Number(body?.lateFee) || 0)),
     maxPerItem: Math.max(1, Math.min(20, Number(body?.maxPerItem) || DEFAULT_SETTINGS.maxPerItem)),
     supportEmail: String(body?.supportEmail ?? DEFAULT_SETTINGS.supportEmail).slice(0, 120),
     announcement: String(body?.announcement ?? "").slice(0, 240),

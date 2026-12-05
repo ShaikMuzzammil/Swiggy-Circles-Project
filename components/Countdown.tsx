@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useCircle } from "@/lib/store";
 import { clock, mins } from "@/lib/format";
+import { listSlots } from "@/lib/slots";
 
 /** Live countdown to the kitchen cut-off. Renders a placeholder until mounted
  *  so server and client markup always agree. */
@@ -61,7 +61,7 @@ export function Countdown({
 }
 
 export function RunTimeline({ compact = false }: { compact?: boolean }) {
-  const { circle } = useCircle();
+  const slot = listSlots()[0];
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     setNow(Date.now());
@@ -70,9 +70,9 @@ export function RunTimeline({ compact = false }: { compact?: boolean }) {
   }, []);
 
   const steps = [
-    { t: circle.window.cutoffISO, label: "Cart locks", note: "kitchen batch confirmed" },
-    { t: circle.window.dispatchISO, label: "Rider leaves city", note: "one consolidated pickup" },
-    { t: circle.window.arriveISO, label: "At drop point", note: circle.dropPoint.split("—")[0].trim() },
+    { t: slot.cutoffISO, label: "Cart locks", note: "kitchen batch confirmed" },
+    { t: slot.dispatchISO, label: "Rider leaves city", note: "one consolidated pickup" },
+    { t: slot.arriveISO, label: "At drop point", note: "Gate 2 counter" },
   ];
 
   return (
@@ -106,14 +106,14 @@ export function RunTimeline({ compact = false }: { compact?: boolean }) {
 }
 
 export function CutoffChip() {
-  const { circle } = useCircle();
+  const slot = listSlots()[0];
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(t);
   }, []);
-  const left = now === null ? null : mins(circle.window.cutoffISO);
+  const left = now === null ? null : mins(slot.cutoffISO);
   return (
     <span className="pill pill-brand">
       <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-brand)] pulse-dot" />

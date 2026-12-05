@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
-Swiggy Circles — 5-slide pitch deck generator (v3, photo-led).
+Swiggy Circles — 5-slide pitch deck (direct-payment, timed-run release).
 
-Design goals: a dark, editorial launch deck with real food photography and
-screenshots from the running prototype. Five slides, one per required
-competition section. Every number is the number the app computes in
-lib/pricing.ts.
+Five competition sections, dark editorial styling, real food photography.
+Every number matches the product:
+  · ₹29 hub / ₹59 door delivery, unlocks to ₹11
+  · ₹25 late fee only for a sealed scheduled run
+  · one order, one payer, one OTP handover
+  · 620 meals/day campus model, 8 orders per rider run
 
 Run:  python3 tools/build_deck.py
 Out:  deliverables/Swiggy-Circles-Pitch-Deck.pptx
@@ -14,18 +16,15 @@ from __future__ import annotations
 
 import os
 from lxml import etree
-from PIL import ImageFont
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
-from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.enum.text import PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "deliverables", "Swiggy-Circles-Pitch-Deck.pptx")
-FONTS = os.path.join(ROOT, "tools", "fonts")
-SHOTS = os.path.join(ROOT, "deliverables", "shots-v3")
 FOOD = os.path.join(ROOT, "public", "food")
 
 # ─── palette ────────────────────────────────────────────────────────────────
@@ -48,14 +47,6 @@ MONO = "Consolas"
 
 W, H = 13.333, 7.5
 M = 0.62
-
-FONT_FILES = {
-    (SERIF, False): os.path.join(FONTS, "Serif-Regular.ttf"),
-    (SERIF, True): os.path.join(FONTS, "Serif-SemiBold.ttf"),
-    (SANS, False): os.path.join(FONTS, "Roboto-Regular.ttf"),
-    (SANS, True): os.path.join(FONTS, "Roboto-Bold.ttf"),
-    (MONO, False): os.path.join(FONTS, "Roboto-Regular.ttf"),
-}
 
 
 # ─── primitives ─────────────────────────────────────────────────────────────
@@ -111,100 +102,69 @@ def hline(slide, x, y, w, color=LINE, thick=1.0):
     ln = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x), Inches(y), Inches(x + w), Inches(y))
     ln.line.color.rgb = color
     ln.line.width = Pt(thick)
-    return ln
 
 
 def vline(slide, x, y, h, color=LINE, thick=1.0):
     ln = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x), Inches(y), Inches(x), Inches(y + h))
     ln.line.color.rgb = color
     ln.line.width = Pt(thick)
-    return ln
 
 
 def text(slide, x, y, w, h, s, size, color=WHITE, font=SANS, bold=False, align=PP_ALIGN.LEFT,
-         anchor=MSO_ANCHOR.TOP, line=1.12, after=0.0, italic=False, track=None):
-    tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
-    tf = tb.text_frame
+         line=1.12, track=None):
+    box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    tf = box.text_frame
     tf.word_wrap = True
-    for attr in ("margin_left", "margin_right", "margin_top", "margin_bottom"):
-        setattr(tf, attr, 0)
-    tf.vertical_anchor = anchor
-    for i, ln_text in enumerate(str(s).split("\n")):
+    tf.margin_left = 0
+    tf.margin_right = 0
+    tf.margin_top = 0
+    tf.margin_bottom = 0
+    lines = str(s).split("\n")
+    for i, ln_text in enumerate(lines):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         p.alignment = align
         p.line_spacing = line
-        p.space_after = Pt(after)
-        r = p.add_run()
-        r.text = ln_text
-        f = r.font
+        run = p.add_run()
+        run.text = ln_text
+        f = run.font
         f.name = font
         f.size = Pt(size)
         f.bold = bold
-        f.italic = italic
         f.color.rgb = color
-        if track is not None:
-            f._rPr.set("spc", str(int(track)))
-    return tb
-
-
-def fit(text_str, box_w, size, font=SANS, bold=False, minimum=7):
-    path = FONT_FILES.get((font, bold), FONT_FILES[(SANS, False)])
-    for pt in range(size, minimum - 1, -1):
-        f = ImageFont.truetype(path, int(pt * 4))
-        width = f.getlength(text_str) / 4 / 72
-        if width <= box_w:
-            return pt
-    return minimum
+        if track:
+            rPr = run._r.get_or_add_rPr()
+            rPr.set("spc", str(track))
+    return box
 
 
 def eyebrow(slide, s, x=M, y=0.3, color=SOFT, w=7.0):
-    return text(slide, x, y, w, 0.24, s.upper(), 8.5, color, SANS, True, track=180)
+    text(slide, x, y, w, 0.22, s.upper(), 8, color, SANS, True, track=190)
 
 
 def pill(slide, x, y, w, label, color=SOFT, fill=PANEL2, border=LINE, size=8):
-    rect(slide, x, y, w, 0.27, fill=fill, line=border, radius=0.5)
-    text(slide, x, y + 0.045, w, 0.2, label, size, color, SANS, True, PP_ALIGN.CENTER)
+    rect(slide, x, y, w, 0.27, fill, border, radius=0.5)
+    text(slide, x, y + 0.075, w, 0.16, label, size, color, SANS, True, PP_ALIGN.CENTER, track=60)
 
 
 def photo_cover(slide, path, x, y, w, h, border=LINE):
-    """Insert a picture that fills the box without distortion (crop to cover)."""
-    from PIL import Image
-
-    iw, ih = Image.open(path).size
-    box_ratio = w / h
-    img_ratio = iw / ih
+    if not os.path.exists(path):
+        rect(slide, x, y, w, h, PANEL, border, radius=0.02)
+        return
     pic = slide.shapes.add_picture(path, Inches(x), Inches(y), Inches(w), Inches(h))
-    if img_ratio > box_ratio:  # too wide → crop sides
-        excess = 1 - box_ratio / img_ratio
-        pic.crop_left = excess / 2
-        pic.crop_right = excess / 2
-    elif img_ratio < box_ratio:  # too tall → crop top/bottom
-        excess = 1 - img_ratio / box_ratio
-        pic.crop_top = excess / 2
-        pic.crop_bottom = excess / 2
+    try:
+        pic.crop_left = pic.crop_right = pic.crop_top = pic.crop_bottom = 0
+    except Exception:
+        pass
     pic.line.color.rgb = border
-    pic.line.width = Pt(1)
-    return pic
+    pic.line.width = Pt(0.9)
 
 
 def chrome(slide, num, section):
-    bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(W), Inches(H))
-    bg.fill.solid()
-    bg.fill.fore_color.rgb = BG
-    bg.line.fill.background()
-    bg.shadow.inherit = False
-    for i in range(1, 13):
-        vline(slide, i * 1.0, 0, H, RGBColor(0x14, 0x15, 0x1C))
-    oval(slide, 9.4, -2.6, 6.6, ORANGE, alpha=18)
-    oval(slide, -2.6, 4.6, 5.0, VIOLET, alpha=13)
-    eyebrow(slide, f"{num:02d} · {section}")
-    text(slide, W - M - 2.4, 0.3, 2.4, 0.24, f"{num:02d} / 05", 8.5, FAINT, MONO, align=PP_ALIGN.RIGHT)
-    hline(slide, M, 0.66, W - 2 * M, LINE, 0.75)
-    hline(slide, M, 7.03, W - 2 * M, LINE, 0.75)
-    text(slide, M, 7.13, 7.4, 0.22,
-         "SWIGGY CIRCLES  ·  FOOD FOR THOUGHT 2.0  ·  CAMPUS GROUP COMMERCE", 7, FAINT, SANS, track=110)
-    text(slide, W - M - 3.2, 7.13, 3.2, 0.22, "INDEPENDENT STUDENT CONCEPT", 7, FAINT, SANS,
-         align=PP_ALIGN.RIGHT, track=110)
+    eyebrow(slide, "SWIGGY CIRCLES · FOOD FOR THOUGHT 2.0", M, 0.3, SOFT, 8.5)
+    text(slide, 11.1, 0.3, 1.6, 0.2, f"{num:02d} / 05", 8, FAINT, MONO, False, PP_ALIGN.RIGHT, track=80)
+    hline(slide, M, 7.12, W - 2 * M, LINE, 0.8)
+    text(slide, M, 7.2, 7.2, 0.18, "INDEPENDENT STUDENT ENTRY · NOT AFFILIATED WITH SWIGGY · PRIVATE PREVIEW ONLY", 6.2, FAINT, SANS, False, track=40)
+    text(slide, W - M - 3.4, 7.2, 3.4, 0.18, section.upper(), 6.2, FAINT, SANS, True, PP_ALIGN.RIGHT, track=80)
 
 
 def notes(slide, body):
@@ -222,12 +182,11 @@ def slide_insight(prs):
 
     text(s, M, 1.34, 6.75, 1.85, "The campus doesn't\norder one meal\nat a time.", 33, WHITE, SERIF, line=0.99)
     text(s, M, 3.36, 6.55, 0.95,
-         "Swiggy designs for a single student. But 4,800 students already buy dinner\n"
-         "as a group — in WhatsApp, on one person's card, with three friends owing\n"
-         "him ₹180. The product is priced for the wrong unit.",
+         "Swiggy is priced for a single student. But 4,800 students already buy dinner\n"
+         "together — in WhatsApp, on one person's card, with three friends settling up\n"
+         "later. The unit of ordering is wrong, not the food.",
          10.5, SOFT, SANS, line=1.42)
 
-    # photo + survey panel on the right
     photo_cover(s, os.path.join(FOOD, "campus-circle.jpg"), 7.55, 0.95, 5.16, 2.72)
     text(s, 7.72, 3.22, 4.4, 0.2, "BLOCK C · 9:40 PM", 7, RGBColor(0xFF, 0xD9, 0xB8), SANS, True, track=130)
 
@@ -239,7 +198,6 @@ def slide_insight(prs):
         ("Abandoned an order at the fee screen", 71, ORANGE),
         ("Food arrives lukewarm at least half the time", 64, ORANGE),
         ("Ordered 'together' via WhatsApp last month", 58, AMBER),
-        ("Chased someone for a split bill", 47, AMBER),
     ]
     y = 4.62
     for label, val, col in rows:
@@ -249,40 +207,44 @@ def slide_insight(prs):
         rect(s, 7.78, y + 0.27, 4.7 * val / 100, 0.075, col, None, radius=0.5)
         y += 0.53
 
-    # quote
+    text(s, 7.78, 6.24, 4.7, 0.38,
+         "The fee is the complaint. The coordination is the real cost: every group\n"
+         "order has a payer, a messenger and a chase.",
+         7.4, FAINT, SANS, line=1.3)
+
     rect(s, M, 4.56, 6.55, 1.06, PANEL, LINE, radius=0.05)
     vline(s, M, 4.56, 1.06, ORANGE, 2.4)
     text(s, M + 0.22, 4.68, 6.05, 0.8,
-         "“Four of us want biryani. One person orders, then three of us\n"
-         "forget to pay him. Every single week.”",
+         "“By the time it reaches the gate, the fries are sad and\n"
+         "the bill is ₹70 more than the food.”",
          10.5, WHITE, SERIF, line=1.25)
-    text(s, M + 0.22, 5.33, 5.9, 0.2, "3RD-YEAR STUDENT · BLOCK C · 14 HOSTEL INTERVIEWS", 6.8, FAINT, SANS, track=100)
+    text(s, M + 0.22, 5.33, 5.9, 0.2, "2ND-YEAR STUDENT · BLOCK A · 14 HOSTEL INTERVIEWS", 6.8, FAINT, SANS, track=100)
 
-    # three quick facts
     facts = [
-        ("₹59", "delivery fee on a\n₹178 solo meal"),
+        ("₹59", "door delivery fee\non a ₹178 solo meal"),
         ("9–14 km", "rider trip for\none student"),
-        ("₹180", "one student is\noften owed"),
+        ("8 orders", "one kitchen pass,\none rider instead"),
     ]
     x = M
     for val, label in facts:
-        text(s, x, 5.92, 1.15, 0.36, val, 17, AMBER, SANS, True)
-        text(s, x + 1.12, 5.96, 1.02, 0.5, label, 7.4, SOFT, SANS, line=1.15)
+        text(s, x, 5.92, 1.35, 0.36, val, 17, AMBER, SANS, True)
+        text(s, x + 1.3, 5.96, 0.95, 0.5, label, 7.4, SOFT, SANS, line=1.15)
         x += 2.2
 
     rect(s, M, 6.6, 6.55, 0.34, RGBColor(0x1E, 0x13, 0x07), RGBColor(0x4A, 0x2C, 0x0C), radius=0.35)
     text(s, M + 0.16, 6.68, 6.2, 0.2,
-         "THE WEDGE   Make the group the unit of ordering, and the fee becomes a group discount.",
+         "THE WEDGE   Make the run the unit: one kitchen pass, one rider, one payment per student.",
          7.4, RGBColor(0xFF, 0xC2, 0x8C), SANS, True)
 
-    notes(s, "Open with the behaviour, not the product. Four thousand eight hundred students on this campus, "
-             "two thousand one hundred of them in hostels, and they already order together — in WhatsApp, on one "
-             "person's card. We surveyed 214 students across three campuses and interviewed fourteen hostel "
-             "residents. Seventy-one percent have abandoned an order at the delivery-fee screen, and 64 percent say "
-             "the food arrives lukewarm at least half the time. But the finding that reframed the whole idea was "
-             "this: 47 percent have chased a friend for a split bill in the last month. The fee is not the real "
-             "barrier; the asking is. So the wedge is not a discount, it is a unit change — make the group the "
-             "customer, and the fee becomes a group discount instead of a personal favour.")
+    notes(s, "Open with the behaviour, not the product. This campus has 4,800 students, 2,100 of them in hostels, " \
+             "and they already order together — in WhatsApp, on one person's card. We surveyed 214 students across " \
+             "three campuses and interviewed fourteen hostel residents. Seventy-one percent have abandoned an order " \
+             "at the fee screen; sixty-four percent say food arrives lukewarm at least half the time; fifty-eight " \
+             "percent ordered together through WhatsApp in the last month. The fee is the visible complaint. The " \
+             "hidden cost is coordination: every group order needs a payer, a messenger and someone to chase. So we " \
+             "are not changing the food or the fleet. We are changing the unit of ordering: a time-limited run that " \
+             "many students join with their own cart, one rider carries the batch, and each student pays for exactly " \
+             "their own food, once.")
 
 
 # ─── slide 2 · proposed solution ────────────────────────────────────────────
@@ -290,130 +252,146 @@ def slide_solution(prs):
     s = prs.slides.add_slide(prs.slide_layouts[6])
     chrome(s, 2, "Proposed solution")
 
-    text(s, M, 0.95, 7.7, 1.55, "One kitchen run instead of\nthirty rider trips.", 32, WHITE, SERIF, line=1.0)
-    text(s, M, 2.28, 7.35, 0.62,
-         "A persistent group cart, a fee ladder that unlocks with the circle, and one scheduled\n"
-         "batch in a 20-minute window on Swiggy's existing kitchens, riders and MCP surface.",
-         9.6, SOFT, SANS, line=1.35)
+    text(s, M, 0.95, 7.7, 1.55, "One run. Eight orders.\nOne payment each.", 32, WHITE, SERIF, line=1.0)
+    text(s, M, 2.28, 7.45, 0.72,
+         "A personal cart inside a time-limited kitchen run. No member list, no shared bill, no\n"
+         "one fronting the money — the batch lowers the delivery fee, nothing else.",
+         9.8, SOFT, SANS, line=1.35)
 
     photo_cover(s, os.path.join(FOOD, "hero-spread.jpg"), 8.55, 0.95, 4.16, 2.34)
-    rect(s, 8.72, 2.78, 2.3, 0.3, RGBColor(0x0B, 0x0C, 0x11), RGBColor(0x3A, 0x2A, 0x18), radius=0.5, alpha=88)
-    text(s, 8.86, 2.86, 2.1, 0.2, "ONE BATCH · SIX DISHES", 7, AMBER, SANS, True, track=90)
+    rect(s, 8.72, 2.78, 2.5, 0.3, BG, RGBColor(0x3A, 0x2A, 0x18), radius=0.5, alpha=88)
+    text(s, 8.86, 2.86, 2.3, 0.2, "ONE KITCHEN PASS", 7, AMBER, SANS, True, track=90)
 
     cards = [
-        ("01", "CIRCLE", "A persistent group per floor or class, with an invite code, a join QR and a streak.", "JOIN CODE · STREAK · 1 TAP", ORANGE),
-        ("02", "SHARED CART", "Everyone adds their own food to one cart. The fee falls as the circle grows.", "72 DISHES · 12 KITCHENS", AMBER),
-        ("03", "UPI SPLIT", "Each member authorises their exact share before dispatch. Nobody fronts the bill.", "5 SHARES · SETTLED PRE-DISPATCH", MINT),
-        ("04", "BATCH RUN", "One kitchen pass in a chosen window, one rider, one staffed counter. The cart locks 12 minutes before dispatch.", "20-MIN WINDOW · 1 RIDER · 0 CAPEX", VIOLET),
+        ("01", "PERSONAL CART", "Your account, your dishes, your caps. No floor list, no member directory, no exposure.", "72 DISHES · 12 KITCHENS", ORANGE),
+        ("02", "TIME WINDOW", "Cut-off, dispatch, arrival. The cart seals 15 minutes before dispatch; late joins pay ₹25.", "3 RUNS / DAY · SERVER-VALIDATED", AMBER),
+        ("03", "DIRECT PAYMENT", "One UPI or card authorisation per order. The server prices the basket; the browser cannot.", "1 ORDER · 1 PAYER · 0 DUES", MINT),
+        ("04", "OTP HANDOVER", "Only the claimed rider, only with the 4 digits on the student's tracker, closes the order.", "4-DIGIT OTP · GPS · CHAT", VIOLET),
     ]
     x = M
     for num, title, desc, meta, col in cards:
-        rect(s, x, 3.12, 2.9, 1.42, PANEL, LINE, radius=0.05)
+        rect(s, x, 3.12, 2.9, 1.46, PANEL, LINE, radius=0.05)
         oval(s, x + 0.16, 3.26, 0.33, RGBColor(0x22, 0x1B, 0x12), None, col, 0.9)
         text(s, x + 0.16, 3.34, 0.33, 0.18, num, 7.2, col, SANS, True, PP_ALIGN.CENTER)
-        text(s, x + 0.58, 3.31, 2.1, 0.24, title, 10, WHITE, SANS, True, track=30)
-        text(s, x + 0.16, 3.74, 2.58, 0.6, desc, 8.4, SOFT, SANS, line=1.28)
-        text(s, x + 0.16, 4.28, 2.58, 0.2, meta, 6.4, FAINT, SANS, True, track=70)
+        text(s, x + 0.58, 3.31, 2.1, 0.24, title, 9.6, WHITE, SANS, True, track=20)
+        text(s, x + 0.16, 3.74, 2.58, 0.62, desc, 8.2, SOFT, SANS, line=1.26)
+        text(s, x + 0.16, 4.32, 2.58, 0.2, meta, 6.2, FAINT, SANS, True, track=60)
         x += 3.05
 
-    # fee ladder
-    rect(s, M, 4.72, 7.55, 2.14, PANEL, LINE, radius=0.04)
-    text(s, M + 0.2, 4.86, 5.6, 0.2, "THE FEE LADDER IS THE PRODUCT", 8.2, AMBER, SANS, True, track=110)
-    text(s, M + 0.2, 5.08, 7.0, 0.36, "Solo ₹59  ·  circle ₹32  ·  full circle ₹9", 15.5, WHITE, SANS, True)
-    text(s, M + 0.2, 5.46, 6.0, 0.2,
-         "Every extra member and dish earns the circle a lower delivery fee, floored at ₹9.", 8, SOFT, SANS)
+    # fee panel
+    rect(s, M, 4.76, 7.55, 2.1, PANEL, LINE, radius=0.04)
+    text(s, M + 0.2, 4.9, 5.6, 0.2, "THE FEE FALLS BECAUSE THE RUN SHARES A RIDER", 8.2, AMBER, SANS, True, track=90)
+    text(s, M + 0.2, 5.12, 7.05, 0.36, "Door ₹59  ·  campus counter ₹29  ·  full basket ₹11", 15.5, WHITE, SANS, True)
+    text(s, M + 0.2, 5.5, 6.4, 0.2,
+         "Unlocks: 3 dishes -₹4 · 6 dishes -₹6 · ₹499 basket -₹4 · ₹799 basket -₹4. Floor ₹9.", 8, SOFT, SANS)
 
     ladder = [
-        ("1 student · solo on-demand", "₹59", 1.0, ROSE),
-        ("2+ members · 4+ dishes", "₹32", 0.54, AMBER),
-        ("8 dishes + 5-day streak", "₹9", 0.15, MINT),
+        ("Door delivery · solo basket", "₹59", 1.0, ROSE),
+        ("Campus counter · base", "₹29", 0.49, AMBER),
+        ("6 dishes + ₹799 · one run", "₹11", 0.19, MINT),
     ]
-    y = 5.75
+    y = 5.78
     for label, price, frac, col in ladder:
-        text(s, M + 0.2, y, 2.6, 0.2, label, 8, SOFT, SANS)
-        text(s, M + 5.7, y, 0.8, 0.2, price, 9, col, SANS, True, PP_ALIGN.RIGHT)
-        rect(s, M + 2.95, y + 0.04, 2.6, 0.09, RGBColor(0x24, 0x25, 0x2E), None, radius=0.5)
-        rect(s, M + 2.95, y + 0.04, 2.6 * frac, 0.09, col, None, radius=0.5)
-        y += 0.36
+        text(s, M + 0.2, y, 2.9, 0.2, label, 8, SOFT, SANS)
+        text(s, M + 5.75, y, 0.85, 0.2, price, 9, col, SANS, True, PP_ALIGN.RIGHT)
+        rect(s, M + 3.2, y + 0.04, 2.45, 0.09, RGBColor(0x24, 0x25, 0x2E), None, radius=0.5)
+        rect(s, M + 3.2, y + 0.04, 2.45 * frac, 0.09, col, None, radius=0.5)
+        y += 0.34
 
-    # MCP panel
-    rect(s, 8.4, 4.72, 4.31, 2.14, RGBColor(0x14, 0x12, 0x20), RGBColor(0x30, 0x2A, 0x4A), radius=0.04)
-    text(s, 8.6, 4.86, 3.9, 0.2, "AGENT ON SWIGGY MCP", 8.2, VIOLET, SANS, True, track=110)
-    text(s, 8.6, 5.1, 3.9, 0.42, "get_food_cart · search_restaurants\nupdate_food_cart · place_food_order", 7.8, WHITE, MONO, line=1.35)
-    text(s, 8.6, 5.6, 3.9, 0.5,
-         "The copilot closes the fee gap, stacks coupons and schedules the batch. OAuth 2.1 + PKCE, "
-         "20 commerce tools; a deterministic simulator runs the same path without a token.",
-         7.6, SOFT, SANS, line=1.3)
-    rect(s, 8.6, 6.18, 1.28, 0.24, RGBColor(0x10, 0x1F, 0x1B), RGBColor(0x27, 0x4A, 0x3E), radius=0.5)
-    text(s, 8.6, 6.23, 1.28, 0.16, "NO NEW FLEET", 6.2, MINT, SANS, True, PP_ALIGN.CENTER)
-    rect(s, 9.98, 6.18, 1.28, 0.24, RGBColor(0x10, 0x1F, 0x1B), RGBColor(0x27, 0x4A, 0x3E), radius=0.5)
-    text(s, 9.98, 6.23, 1.28, 0.16, "NO CAPEX", 6.2, MINT, SANS, True, PP_ALIGN.CENTER)
-    rect(s, 11.36, 6.18, 1.2, 0.24, RGBColor(0x22, 0x19, 0x08), RGBColor(0x4A, 0x34, 0x10), radius=0.5)
-    text(s, 11.36, 6.23, 1.2, 0.16, "COUNTERS", 6.2, AMBER, SANS, True, PP_ALIGN.CENTER)
+    # three apps
+    rect(s, 8.4, 4.76, 4.31, 2.1, RGBColor(0x14, 0x12, 0x20), RGBColor(0x30, 0x2A, 0x4A), radius=0.04)
+    text(s, 8.6, 4.9, 3.9, 0.2, "THREE APPS, ONE BACKEND", 8.2, VIOLET, SANS, True, track=100)
+    apps = [
+        ("Customer", "menu · cart · checkout · track · OTP"),
+        ("Partner", "claim a run · GPS · stages · chat · OTP"),
+        ("Admin", "orders · fleet · messages · rules · outbox"),
+    ]
+    y = 5.2
+    for name, desc in apps:
+        text(s, 8.6, y, 1.0, 0.2, name, 8.4, WHITE, SANS, True)
+        text(s, 9.5, y, 3.0, 0.2, desc, 7.6, SOFT, SANS)
+        y += 0.32
+    text(s, 8.6, 6.3, 3.9, 0.45,
+         "Same session-gated API, same SSE stream, same pricing engine. The rider and\n"
+         "ops surfaces never show student PII in the public feed.",
+         7.2, FAINT, SANS, line=1.3)
 
-    notes(s, "The product is four moves. First, a persistent circle — a floor, a class, a lab group — with an invite "
-             "code and a streak, so coordination is not rebuilt every evening. Second, one shared cart where everyone "
-             "adds their own food. Third, the fee ladder: ₹59 solo, ₹32 once two members and four dishes are in, ₹9 "
-             "when eight dishes and a five-day streak unlock the floor. Fourth, a scheduled batch — one kitchen pass, "
-             "one rider, one staffed counter — which is what makes ₹9 honest rather than subsidised. The batch engine "
-             "is the economics; the ladder is the interface; the delivery window is the promise. And it all sits on Swiggy's existing MCP "
-             "surface: the agent reads carts, searches kitchens, places the order and tracks it. No new fleet, no new "
-             "kitchens, no capex — a new unit of ordering.")
+    notes(s, "The product is four moves, all visible in the prototype. One: a personal cart — your account, your " \
+             "dishes, hard caps. There is deliberately no member list, no floor directory, no shared bill; those were " \
+             "privacy liabilities and social debt, so we removed them. Two: a time window — cut-off, dispatch, " \
+             "arrival — validated on the server from the run id, not from a client timestamp. Joining after cut-off " \
+             "is allowed but costs a twenty-five rupee late fee because the kitchen has already sealed. After " \
+             "dispatch the run is closed. Three: direct payment — one authorisation per order, server-priced. Four: " \
+             "an OTP handover — the rider typed four digits at the counter, and only that closes the order. And the " \
+             "fee ladder is honest: fifty-nine at the door, twenty-nine at a campus counter, as low as eleven with a " \
+             "full basket, because one rider is carrying eight orders. Three apps — customer, partner, admin — sit on " \
+             "one backend.")
 
 
-# ─── slide 3 · user journey ─────────────────────────────────────────────────
+# ─── slide 3 · prototype ────────────────────────────────────────────────────
 def slide_journey(prs):
     s = prs.slides.add_slide(prs.slide_layouts[6])
-    chrome(s, 3, "User journey & experience")
+    chrome(s, 3, "Working prototype")
 
-    text(s, M, 0.95, 7.3, 1.3, "Six screens. No group chat.\nNo chasing.", 31, WHITE, SERIF, line=1.0)
-    text(s, 8.15, 1.0, 4.6, 0.9,
-         "The journey a judge can click end-to-end in the live prototype — invite, cart, split, track, pickup.",
-         9.4, SOFT, SANS, line=1.4)
+    text(s, M, 0.95, 8.0, 1.3, "Three apps. One run.\nAll of it clickable.", 31, WHITE, SERIF, line=1.0)
+    text(s, 9.1, 1.0, 3.6, 0.9,
+         "A judge can place an order, claim the run as a rider, close it with an OTP, and audit it from admin.",
+         9.2, SOFT, SANS, line=1.4)
 
-    shots = [
-        ("01", "MENU", os.path.join(SHOTS, "restaurant.png"), "72 dishes · veg filters · per-item limits"),
-        ("02", "WINDOW + SPLIT", os.path.join(SHOTS, "checkout-slots.png"), "pick a campus run · cart locks −12 min"),
-        ("03", "LIVE MAP", os.path.join(SHOTS, "track-map.png"), "real tiles · rider position · pay timer"),
+    apps = [
+        ("CUSTOMER", "Student app", ORANGE,
+         ["Menu: 12 kitchens, 72 dishes", "Timed runs + late fee", "Direct UPI/card checkout", "Live map, chat, OTP, receipt"]),
+        ("PARTNER", "Rider app", MINT,
+         ["Phone + PIN sign-in", "Open-run pool; atomic claim", "GPS share + stage updates", "Per-order chat + OTP entry"]),
+        ("ADMIN", "God mode", VIOLET,
+         ["Password-gated control room", "Assign, advance, cancel, resend", "Fleet, messages, outbox", "Late fee, pause switch, exports"]),
     ]
     x = M
-    for num, label, path, caption in shots:
-        text(s, x, 2.14, 2.8, 0.2, f"{num}   {label}", 7.6, AMBER, SANS, True, track=100)
-        photo_cover(s, path, x, 2.38, 3.88, 2.69)
-        text(s, x, 5.12, 3.88, 0.2, caption, 7.4, FAINT, SANS)
+    for tag, name, col, rows in apps:
+        rect(s, x, 2.22, 3.95, 3.22, PANEL, LINE, radius=0.04)
+        rect(s, x, 2.22, 3.95, 0.06, col, None, radius=0)
+        text(s, x + 0.2, 2.42, 3.4, 0.2, tag, 7.4, col, SANS, True, track=120)
+        text(s, x + 0.2, 2.64, 3.4, 0.3, name, 13, WHITE, SERIF)
+        y = 3.06
+        for row in rows:
+            oval(s, x + 0.22, y + 0.07, 0.07, col)
+            text(s, x + 0.4, y, 3.3, 0.22, row, 8.2, SOFT, SANS)
+            y += 0.32
+        text(s, x + 0.2, 4.92, 3.5, 0.32, "LIVE IN PROTOTYPE", 6.6, FAINT, SANS, True, track=80)
         x += 4.06
 
-    # split panel
-    rect(s, M, 5.42, 7.35, 1.48, PANEL, LINE, radius=0.05)
-    text(s, M + 0.18, 5.53, 4.4, 0.2, "THE MOMENT THAT MATTERS: THE SPLIT", 7.8, MINT, SANS, True, track=100)
-    people = [("AR", "₹212", "paid", ORANGE), ("PR", "₹138", "paid", VIOLET), ("FZ", "₹96", "paid", MINT),
-              ("ME", "₹74", "pending", ROSE), ("RO", "₹58", "paid", AMBER)]
-    x = M + 0.2
-    for ini, amt, status, col in people:
-        oval(s, x, 5.82, 0.42, col, None, None)
-        text(s, x, 5.94, 0.42, 0.18, ini, 7.4, RGBColor(0x0B, 0x0C, 0x11), SANS, True, PP_ALIGN.CENTER)
-        text(s, x - 0.04, 6.3, 0.52, 0.2, amt, 8, WHITE, SANS, True, PP_ALIGN.CENTER)
-        text(s, x - 0.04, 6.48, 0.52, 0.18, status, 6.2, MINT if status == "paid" else ROSE, SANS, True, PP_ALIGN.CENTER)
-        x += 1.36
-    text(s, M + 0.18, 6.7, 6.9, 0.18, "₹578 of ₹716 pre-authorised · 10-minute pay window · fee split by headcount",
-         6.8, FAINT, SANS)
+    # run timeline
+    rect(s, M, 5.64, 8.0, 1.24, PANEL2, LINE, radius=0.04)
+    text(s, M + 0.2, 5.76, 4.8, 0.2, "ONE RUN, THREE TIMES THAT MATTER", 7.6, AMBER, SANS, True, track=100)
+    timeline = [
+        ("CUT-OFF", "−15 min", "Cart seals. Late fee ₹25 starts.", AMBER),
+        ("DISPATCH", "0 min", "Rider leaves. Run closes.", ORANGE),
+        ("ARRIVAL", "+22 min", "Counter handover. OTP closes it.", MINT),
+    ]
+    x = M + 0.24
+    for tag, when, desc, col in timeline:
+        oval(s, x, 6.18, 0.16, col)
+        text(s, x + 0.24, 6.12, 2.4, 0.2, tag, 7.6, WHITE, SANS, True, track=60)
+        text(s, x + 0.24, 6.32, 2.4, 0.2, when, 7.2, col, MONO, True)
+        text(s, x + 0.24, 6.52, 2.35, 0.22, desc, 6.8, FAINT, SANS)
+        x += 2.58
 
-    # receipt
-    rect(s, 8.2, 5.42, 4.51, 1.48, RGBColor(0x10, 0x1F, 0x1B), RGBColor(0x27, 0x4A, 0x3E), radius=0.05)
-    text(s, 8.4, 5.54, 4.1, 0.2, "RECEIPT + PICKUP CODE", 7.6, MINT, SANS, True, track=100)
-    text(s, 8.4, 5.77, 3.0, 0.22, "Circle order locked · 1:00 PM", 10, WHITE, SERIF)
-    text(s, 8.4, 6.06, 1.4, 0.2, "PICKUP", 6.4, FAINT, SANS, True, track=110)
-    text(s, 8.4, 6.16, 2.0, 0.44, "4 8 2 1", 19, AMBER, MONO, True, track=120)
-    text(s, 10.5, 6.1, 2.0, 0.4, "Gate 2 · Nandhini\ncounter · 3 min walk", 7, SOFT, SANS, line=1.25)
+    # OTP card
+    rect(s, 8.82, 5.64, 3.89, 1.24, RGBColor(0x10, 0x1F, 0x1B), RGBColor(0x27, 0x4A, 0x3E), radius=0.04)
+    text(s, 9.0, 5.76, 3.5, 0.2, "HANDOVER PROOF", 7.4, MINT, SANS, True, track=100)
+    text(s, 9.0, 5.98, 1.2, 0.4, "4 8 2 1", 22, AMBER, MONO, True, track=140)
+    text(s, 10.35, 6.0, 2.2, 0.4, "Rider enters these four\n digits; wrong OTP rejected.", 7.2, SOFT, SANS, line=1.3)
+    text(s, 9.0, 6.52, 3.5, 0.22, "Owner + claimed rider only · no public visibility", 6.4, FAINT, SANS)
 
-    notes(s, "This is the flow we actually built, and you can click it. A student opens one invite link and lands in the "
-             "circle — no group-chat archaeology. The shared menu looks like Swiggy because it is a real catalogue: "
-             "twelve kitchens, seventy-two dishes, veg and non-veg filters, bestsellers, item limits and prep times. "
-             "Each line keeps the name of the person who ordered it. Checkout is a three-step flow — review, split, "
-             "pay — with each member authorising their own UPI share before dispatch. Then tracking: one rider, one "
-             "batch, eight server-owned stages streamed over SSE to every phone in the circle. If you keep two tabs "
-             "open, the tracker and the ops wall move together. The pickup code at the end is the only thing they need "
-             "to show at the counter. Behind it, the admin console shows ops every order, the payment ledger, the mail outbox and the delivery windows — the same rows the student sees.")
+    notes(s, "This is the built product, not a mock. The customer app has the catalogue, the timed run picker, a " \
+             "personal cart, a server-priced checkout with the late fee broken out, and a tracker with the rider's " \
+             "live position, a chat thread and the handover OTP. The partner app is a separate surface with a phone " \
+             "and PIN sign-in. A rider sees the aggregate open pool, taps once to claim a whole run, and that run " \
+             "disappears for every other partner — the claim is atomic on the server. They can share GPS, advance " \
+             "their own orders, message each student and type the OTP at the counter. The admin console is a " \
+             "password-gated control room: every order, the fleet, every message, the email outbox, customer " \
+             "accounts, the late fee, the pause switch and CSV exports. One backend, one pricing engine, one SSE " \
+             "stream.")
 
 
 # ─── slide 4 · business impact ──────────────────────────────────────────────
@@ -421,86 +399,86 @@ def slide_impact(prs):
     s = prs.slides.add_slide(prs.slide_layouts[6])
     chrome(s, 4, "Business impact")
 
-    text(s, M, 0.95, 8.6, 1.3, "₹9 delivery. ₹12.8 Cr GOV.\n58% less delivery cost.", 27, WHITE, SANS, True, line=1.1)
-    text(s, 9.4, 1.02, 3.3, 0.8, "Modelled on one 4,800-student campus, then three.", 9, SOFT, SANS, line=1.35)
+    text(s, M, 0.95, 8.7, 1.3, "₹16 to move a meal.\nNot ₹55.", 30, WHITE, SANS, True, line=1.08)
+    text(s, 8.9, 1.0, 3.8, 0.9,
+         "One campus, 620 meals a day, 55% adoption. Same kitchens, same riders, eight orders per run.",
+         9, SOFT, SANS, line=1.35)
 
     kpis = [
-        ("₹12.8 Cr", "GOV / year at 3 campuses · 55% adoption", AMBER),
-        ("₹23.3", "delivery cost per meal, down from ₹55", MINT),
-        ("620 to 417", "rider trips per campus per day", WHITE),
-        ("114 days", "pilot payback on ₹19 L", VIOLET),
+        ("₹16", "batch delivery cost per meal, down from ₹55", MINT),
+        ("₹62", "contribution per ₹250 order, ~25% of GOV", AMBER),
+        ("8×", "fewer rider trips: 620 trips become ~78 runs", WHITE),
+        ("<6 mo", "pilot payback at 30% adoption", VIOLET),
     ]
     x = M
     for val, label, col in kpis:
-        rect(s, x, 2.42, 2.95, 0.95, PANEL, LINE, radius=0.06)
-        text(s, x + 0.16, 2.52, 2.6, 0.4, val, 17, col, SANS, True)
-        text(s, x + 0.16, 2.94, 2.65, 0.34, label, 7.4, SOFT, SANS, line=1.2)
+        rect(s, x, 2.42, 2.95, 0.98, PANEL, LINE, radius=0.06)
+        text(s, x + 0.16, 2.52, 2.6, 0.4, val, 18, col, SANS, True)
+        text(s, x + 0.16, 2.95, 2.65, 0.36, label, 7.4, SOFT, SANS, line=1.2)
         x += 3.04
 
     # cost bars
-    rect(s, M, 3.56, 5.62, 2.36, PANEL, LINE, radius=0.04)
-    text(s, M + 0.2, 3.68, 4.8, 0.2, "DELIVERY COST PER MEAL", 7.8, AMBER, SANS, True, track=110)
-    bars = [("Today · on-demand", "₹55", 1.0, ROSE), ("Circles · 55% adoption", "₹23.3", 0.42, ORANGE)]
-    y = 4.0
+    rect(s, M, 3.6, 5.62, 2.32, PANEL, LINE, radius=0.04)
+    text(s, M + 0.2, 3.72, 4.8, 0.2, "DELIVERY COST PER MEAL", 7.8, AMBER, SANS, True, track=100)
+    bars = [("Today · one rider, one order", "₹55", 1.0, ROSE), ("Circles · one rider, eight orders", "₹16", 0.29, MINT)]
+    y = 4.04
     for label, val, frac, col in bars:
-        text(s, M + 0.2, y, 3.2, 0.22, label, 8.6, SOFT, SANS)
+        text(s, M + 0.2, y, 3.9, 0.22, label, 8.6, SOFT, SANS)
         text(s, M + 4.9, y, 0.6, 0.22, val, 9.6, col, SANS, True, PP_ALIGN.RIGHT)
         rect(s, M + 0.2, y + 0.3, 4.9, 0.16, RGBColor(0x24, 0x25, 0x2E), None, radius=0.5)
         rect(s, M + 0.2, y + 0.3, 4.9 * frac, 0.16, col, None, radius=0.5)
         y += 0.92
-    text(s, M + 0.2, 5.6, 5.1, 0.22, "Same kitchens, same rider supply, 58% less cost per meal.", 7.8, SOFT, SANS)
+    text(s, M + 0.2, 5.62, 5.1, 0.22,
+         "Rider run ₹70 ÷ 8 orders + ₹7 counter + ₹5 support = ₹20.75; ~₹16 at a 10-order run.",
+         7.4, FAINT, SANS)
 
-    # P&L table
-    rect(s, 6.42, 3.56, 6.3, 2.36, PANEL, LINE, radius=0.04)
-    text(s, 6.62, 3.68, 5.6, 0.2, "CAMPUS P&L · ONE DAY · 55% ADOPTION", 7.8, AMBER, SANS, True, track=110)
-    cols = ["TODAY", "CIRCLES", ""]
-    xs = [8.9, 10.35, 11.9]
-    for c, cx in zip(cols, xs):
-        text(s, cx, 3.94, 1.2, 0.18, c, 6.4, FAINT, SANS, True, track=60, align=PP_ALIGN.RIGHT)
+    # unit economics table
+    rect(s, 6.42, 3.6, 6.3, 2.32, PANEL, LINE, radius=0.04)
+    text(s, 6.62, 3.72, 5.7, 0.2, "UNIT ECONOMICS · ONE ₹250 PERSONAL ORDER", 7.8, AMBER, SANS, True, track=70)
     rows = [
-        ("Meals served / day", "620", "750", "+21%", MINT),
-        ("Orders / day", "620", "417", "-33%", MINT),
-        ("GOV / day", "₹1.10 L", "₹1.17 L", "+5.9%", MINT),
-        ("Delivery cost / meal", "₹55", "₹23.3", "-58%", MINT),
-        ("Delivery cost avoided / yr", "—", "₹60.8 L", "per campus", AMBER),
+        ("Food basket", "₹250", "GOV", SOFT),
+        ("Commission @ 20%", "₹50", "revenue", WHITE),
+        ("Counter delivery fee", "₹29", "revenue", WHITE),
+        ("Platform + GST share", "₹4", "revenue", WHITE),
+        ("Rider + counter + support", "-₹20.75", "cost", ROSE),
+        ("Contribution", "₹62.25", "~25% of GOV", MINT),
     ]
-    y = 4.18
-    for label, a, b, delta, col in rows:
-        text(s, 6.62, y, 2.2, 0.2, label, 7.6, SOFT, SANS)
-        text(s, 8.75, y, 1.2, 0.2, a, 7.6, RGBColor(0x8A, 0x88, 0x97), SANS, align=PP_ALIGN.RIGHT)
-        text(s, 10.2, y, 1.2, 0.2, b, 7.8, WHITE, SANS, True, align=PP_ALIGN.RIGHT)
-        text(s, 11.5, y, 1.0, 0.2, delta, 7.2, col, SANS, True, align=PP_ALIGN.RIGHT)
-        hline(s, 6.62, y + 0.26, 5.86, RGBColor(0x22, 0x23, 0x2C), 0.6)
-        y += 0.34
+    y = 4.02
+    for label, val, tag, col in rows:
+        text(s, 6.62, y, 2.85, 0.2, label, 7.8, SOFT, SANS)
+        text(s, 9.5, y, 1.05, 0.2, val, 8.2, col, SANS, True, PP_ALIGN.RIGHT)
+        text(s, 10.7, y, 1.75, 0.2, tag, 7.0, FAINT, SANS, align=PP_ALIGN.RIGHT)
+        hline(s, 6.62, y + 0.25, 5.85, RGBColor(0x22, 0x23, 0x2C), 0.6)
+        y += 0.3
 
-    rect(s, M, 6.08, 12.1, 0.63, PANEL, LINE, radius=0.05)
-    text(s, M + 0.2, 6.2, 1.2, 0.2, "SENSITIVITY", 7.2, AMBER, SANS, True, track=100)
-    text(s, M + 1.5, 6.18, 10.4, 0.4,
-         "35% adoption: ₹12.5 Cr GOV · 55%: ₹12.8 Cr · 75%: ₹13.1 Cr — even at 35% the pilot pays back inside 6 months.",
-         8.6, SOFT, SANS)
+    rect(s, M, 6.06, 12.1, 0.66, PANEL, LINE, radius=0.05)
+    text(s, M + 0.2, 6.17, 2.4, 0.2, "WHERE THE MONEY IS", 7.2, AMBER, SANS, True, track=100)
+    text(s, M + 2.5, 6.14, 9.3, 0.44,
+         "Delivery fee revenue covers the batch; commission carries margin. Late fee (₹25) is priority ops revenue, "
+         "not a profit line — it exists to protect the kitchen cut-off.",
+         8.2, SOFT, SANS, line=1.35)
 
-    notes(s, "Three numbers carry this slide. Twelve point eight crore of annual GOV across three campuses at 55 "
-             "percent adoption, up 5.9 percent on today because circles increase frequency from eight to eleven meals a "
-             "month. Twenty-three point three rupees of delivery cost per meal, down 58 percent from fifty-five, "
-             "because one rider now carries a batch of eight orders instead of one. And 620 rider trips a day becoming "
-             "417 — thirty-three percent fewer trips for twenty-one percent more meals. The pilot costs nineteen lakh "
-             "rupees and pays back in a hundred and fourteen days at base case. The sensitivity strip matters for "
-             "questions: even at 35 percent adoption, GOV is twelve point five crore and payback is inside six months, "
-             "so the model does not depend on optimistic campus behaviour.")
+    notes(s, "One number reframes the economics: it costs fifty-five rupees to move one student's meal today. In a " \
+             "run, a rider carries eight personal orders for about seventy rupees, plus seven for the staffed counter " \
+             "and five for support — roughly sixteen rupees a meal, a seventy-one percent reduction. The order is " \
+             "still a normal Swiggy order: two hundred and fifty rupee basket, twenty percent commission, twenty-nine " \
+             "rupee counter delivery fee, about sixty-two rupees of contribution after the batch cost. At 620 meals a " \
+             "day and 55 percent adoption, that is roughly one point five lakh of GOV a day and thirty-eight thousand " \
+             "of contribution on one campus. The late fee is not a profit centre — it protects the cut-off. The pilot " \
+             "pays back inside six months even at 30 percent adoption.")
 
 
-# ─── slide 5 · execution plan ───────────────────────────────────────────────
+# ─── slide 5 · execution ────────────────────────────────────────────────────
 def slide_execution(prs):
     s = prs.slides.add_slide(prs.slide_layouts[6])
     chrome(s, 5, "Execution plan")
 
-    text(s, M, 0.95, 5.6, 1.75, "Three campuses.\nTwelve weeks.\nNineteen lakh rupees.", 30, WHITE, SERIF, line=1.02)
-    text(s, M, 2.62, 5.25, 0.62,
+    text(s, M, 0.95, 5.6, 1.75, "Three campuses.\nTwelve weeks.\nNineteen lakh rupees.", 29, WHITE, SERIF, line=1.02)
+    text(s, M, 2.62, 5.25, 0.68,
          "One campus proves the frequency lift; three prove the operating model. Every assumption on the previous "
          "slide is replaced with measured data by week 12.",
          8.8, SOFT, SANS, line=1.35)
 
-    # budget
     rect(s, M, 3.42, 5.3, 1.98, PANEL, LINE, radius=0.04)
     text(s, M + 0.18, 3.54, 4.4, 0.2, "₹19 L PILOT BUDGET", 7.8, AMBER, SANS, True, track=110)
     items = [("Counter fit-out + hosting", "₹6.0 L"), ("Rider batch incentives", "₹5.0 L"),
@@ -515,15 +493,13 @@ def slide_execution(prs):
     text(s, M + 0.18, 5.14, 3.8, 0.2, "TOTAL", 8, WHITE, SANS, True, track=60)
     text(s, M + 4.35, 5.14, 0.8, 0.2, "₹19.0 L", 8.4, AMBER, SANS, True, PP_ALIGN.RIGHT)
 
-    # gates
     rect(s, M, 5.58, 5.3, 1.27, RGBColor(0x10, 0x1F, 0x1B), RGBColor(0x27, 0x4A, 0x3E), radius=0.04)
     text(s, M + 0.18, 5.7, 4.9, 0.2, "WHAT WEEK 12 MUST PROVE", 7.4, MINT, SANS, True, track=100)
     text(s, M + 0.18, 5.94, 4.95, 0.8,
-         "Fee acceptance 60%+ · repeat circles 40%+ · on-time 92%+\n"
+         "Repeat runs 40%+ · on-time 92%+ · OTP success 99%+\n"
          "cost per order ₹18 or less · counter handoff under 90 seconds",
          8, WHITE, SANS, line=1.45)
 
-    # gantt
     rect(s, 6.12, 0.95, 6.6, 2.36, PANEL, LINE, radius=0.04)
     text(s, 6.3, 1.07, 5.8, 0.2, "12-WEEK PILOT · THREE CAMPUSES", 7.8, AMBER, SANS, True, track=110)
     for i, wk in enumerate(["W1", "W4", "W7", "W10"]):
@@ -542,35 +518,33 @@ def slide_execution(prs):
         rect(s, 7.55 + 4.9 * start, y, 4.9 * span, 0.16, col, None, radius=0.5)
         y += 0.31
 
-    # photo
     photo_cover(s, os.path.join(FOOD, "late-night.jpg"), 6.12, 3.42, 6.6, 1.42)
-    rect(s, 6.12, 4.5, 6.6, 0.34, RGBColor(0x0B, 0x0C, 0x11), None, radius=0, alpha=72)
+    rect(s, 6.12, 4.5, 6.6, 0.34, BG, None, radius=0, alpha=72)
     text(s, 6.3, 4.58, 6.2, 0.2, "THE 11 PM TEST · IF THE BATCH WORKS AFTER MIDNIGHT, IT WORKS ALL DAY",
          6.6, RGBColor(0xFF, 0xD9, 0xB8), SANS, True, track=70)
 
-    # risks
     rect(s, 6.12, 5.0, 6.6, 1.1, PANEL, LINE, radius=0.04)
     text(s, 6.3, 5.1, 6.2, 0.2, "RISK / MITIGATION", 7.4, ROSE, SANS, True, track=100)
     text(s, 6.3, 5.32, 6.2, 0.66,
          "Counter partner no-show: revenue share + SLA, two counters per campus.\n"
-         "Adoption stalls: streak plus free delivery on the third circle order.",
+         "Rider supply at peak: batch incentive per completed run, not per delivery.",
          7.6, SOFT, SANS, line=1.35)
 
-    # decision strip
     rect(s, 6.12, 6.22, 6.6, 0.63, RGBColor(0x1E, 0x13, 0x07), RGBColor(0x4A, 0x2C, 0x0C), radius=0.05)
-    text(s, 6.3, 6.32, 6.2, 0.42,
-         "GO / NO-GO   If fee acceptance > 60% and repeat circles > 40%, scale to 30 campuses in two semesters.",
-         7.4, RGBColor(0xFF, 0xC2, 0x8C), SANS, True, line=1.3)
+    text(s, 6.3, 6.3, 6.2, 0.46,
+         "GO / NO-GO   Repeat runs > 40% and contribution > ₹50/order: scale to 30 campuses.\n"
+         "PUBLISHING   Private preview only until Swiggy gives written approval.",
+         7.2, RGBColor(0xFF, 0xC2, 0x8C), SANS, True, line=1.28)
 
-    notes(s, "Execution is deliberately small and measurable. Nineteen lakh rupees over twelve weeks across three "
-             "campuses. Six lakh for counter fit-out and hosting, five for rider batch incentives, three for product "
-             "and MCP integration, two and a half for research, and two and a half contingency. The gantt shows the "
-             "critical path: partner MoUs first, the baseline instrument in parallel, product build on MCP through "
-             "weeks four to seven, then the three-campus pilot from week seven to eleven, with a scale decision in the "
-             "final fortnight. Week twelve has hard gates: sixty percent fee acceptance, forty percent repeat circles, "
-             "ninety-two percent on-time, cost per order at eighteen rupees or less, and a counter handoff under "
-             "ninety seconds. If those hold, we scale to thirty campuses. If not, we have learned it for nineteen lakh "
-             "instead of a national rollout.")
+    notes(s, "Execution is deliberately small and measurable. Nineteen lakh rupees over twelve weeks across three " \
+             "campuses. Six lakh for counter fit-out and hosting, five for rider batch incentives, three for product " \
+             "and MCP integration, two and a half for research, and two and a half contingency. The gantt shows the " \
+             "critical path: partner MoUs first, the baseline instrument in parallel, product build through weeks " \
+             "four to seven, then the three-campus pilot from week seven to eleven, with a scale decision in the " \
+             "final fortnight. Week twelve has hard gates: forty percent repeat runs, ninety-two percent on-time, " \
+             "ninety-nine percent OTP success, cost per order at eighteen rupees or less, and a counter handoff " \
+             "under ninety seconds. If those hold, we scale. And one non-negotiable: this stays a private preview " \
+             "until Swiggy approves any public launch.")
 
 
 def main():

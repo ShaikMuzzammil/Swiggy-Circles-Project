@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
-import { readDB, writeDB } from "./db";
+import { readDB, writeDB, writeDBAsync } from "./db";
 import type { StoredUser } from "./types";
 
 const COOKIE = "sc_session";
@@ -47,12 +47,12 @@ export function ensureDemoUser() {
   });
 }
 
-export function signup(input: {
+export async function signup(input: {
   name: string;
   email: string;
   phone: string;
   password: string;
-}): { user: SessionUser } | { error: string } {
+}): Promise<{ user: SessionUser } | { error: string }> {
   const name = input.name.trim();
   const email = input.email.trim().toLowerCase();
   const phone = input.phone.trim();
@@ -77,7 +77,7 @@ export function signup(input: {
     totalSaved: 0,
     ordersCount: 0,
   };
-  writeDB((d) => {
+  await writeDBAsync((d) => {
     d.users.push(user);
   });
   return { user: publicUser(user) };
@@ -92,13 +92,20 @@ export function authenticate(emailRaw: string, password: string): { user: Sessio
   return { user: publicUser(user) };
 }
 
-/** Creates the session row and returns the token. Cookie is set by the caller. */
-export function createSession(userId: string) {
+/**
+ * Creates the session row and waits until it is durable. If this resolves, the
+ * cookie the caller is about to set will actually authenticate on the next
+ * request — including after a redeploy on a serverless host.
+ */
+export async function createSession(userId: string) {
   const token = crypto.randomBytes(24).toString("hex");
   const exp = Date.now() + WEEK;
-  writeDB((d) => {
-    d.sessions = d.sessions.filter((s) => s.exp > Date.now() && s.userId !== userId);
+  await writeDBAsync((d) => {
+    // Keep other devices signed in. Only expired sessions are pruned; a hard cap
+    // stops a runaway client from filling the store.
+    d.sessions = d.sessions.filter((s) => s.exp > Date.now());
     d.sessions.push({ token, userId, exp });
+    if (d.sessions.length > 500) d.sessions = d.sessions.slice(-500);
   });
   return { token, exp };
 }
@@ -130,9 +137,9 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   return user ? publicUser(user) : null;
 }
 
-export function logoutToken(token: string | undefined) {
+export async function logoutToken(token: string | undefined) {
   if (!token) return;
-  writeDB((d) => {
+  await writeDBAsync((d) => {
     d.sessions = d.sessions.filter((s) => s.token !== token);
   });
 }

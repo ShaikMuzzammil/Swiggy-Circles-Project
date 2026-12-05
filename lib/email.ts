@@ -66,7 +66,7 @@ function shell(title: string, preheader: string, body: string) {
           ${body}
         </td></tr>
         <tr><td style="padding:18px 26px;background:${BRAND.paper};border-top:1px solid ${BRAND.line};font-size:11px;line-height:1.6;color:${BRAND.soft}">
-          You are getting this because you are in a campus circle. This is a student prototype for Swiggy Food for Thought 2.0 — not a Swiggy production system, and no payment has been taken.
+          You are getting this because you placed a campus run order. This is a student prototype for Swiggy Food for Thought 2.0 — not a Swiggy production system, and no real payment has been taken.
         </td></tr>
       </table>
       <div style="max-width:560px;margin:14px auto 0;font-size:11px;color:#A0907F;text-align:center">Swiggy Circles · prototype build · Chennai</div>
@@ -80,31 +80,30 @@ function money(n: number) {
 
 const templates: Record<EmailKind, (p: any) => { subject: string; html: string }> = {
   receipt: (p) => ({
-    subject: `Circle order locked · ${p.orderId} · pickup code ${p.code}`,
+    subject: `Campus run locked · ${p.orderId} · handover OTP ${p.otp ?? p.code}`,
     html: shell(
-      "Your circle's run is locked 🔒",
-      `Pickup code ${p.code}. Arriving at ${p.dropPoint} by ${p.arriveAt}.`,
+      "Your campus run is locked",
+      `Paid ${money(p.total)}. Arriving at ${p.dropPoint} by ${p.arriveAt}. Handover OTP ${p.otp ?? p.code}.`,
       `<p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:${BRAND.soft}">
-        ${p.memberCount} people, ${p.itemCount} dishes, one kitchen run. Your window is
-        <b>${p.window ?? p.arriveAt}</b>. Settle your share by <b>${p.payBy ?? "10 minutes"}</b> or it releases back to the circle.
+        ${p.itemCount} dishes, one kitchen run, one direct payment. Your window is
+        <b>${p.window ?? p.arriveAt}</b>. Nothing is owed by anyone else.
       </p>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${BRAND.line};border-radius:14px">
         <tr><td style="padding:16px 18px">
-          <div style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:${BRAND.soft}">Your pickup code</div>
-          <div style="font-size:34px;font-weight:800;letter-spacing:6px;margin:4px 0 12px;color:${BRAND.orange}">${p.code}</div>
+          <div style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:${BRAND.soft}">Handover OTP</div>
+          <div style="font-size:34px;font-weight:800;letter-spacing:8px;margin:4px 0 12px;color:${BRAND.orange}">${p.otp ?? p.code}</div>
           <div style="font-size:13px;line-height:1.9">
-            <div><b>${p.orderId}</b> · ${p.mode === "hub" ? "Hub pickup" : "Doorstep"}</div>
+            <div><b>${p.orderId}</b> · ${p.mode === "hub" ? "Counter pickup" : "Doorstep"}</div>
             <div>Drop point: ${p.dropPoint}</div>
             <div>Arriving: <b>${p.arriveAt}</b> · ${p.slot ?? "Fastest run"}</div>
             <div>Route: ${p.route ?? "one kitchen pass"}</div>
-            <div>Your share: <b>${money(p.yourShare)}</b> of ${money(p.total)}</div>
-            <div>Pay by: <b>${p.payBy ?? "10 minutes"}</b> · UPI split</div>
-            <div>Circle paid vs ordering alone: <b style="color:${BRAND.green}">saved ${money(p.saved)}</b></div>
+            <div>Paid: <b>${money(p.total)}</b> ${p.lateFee ? `(includes ${money(p.lateFee)} late-window fee)` : ""}</div>
+            <div>Saved vs ordering alone: <b style="color:${BRAND.green}">${money(p.saved)}</b></div>
           </div>
         </td></tr>
       </table>
-      ${Array.isArray(p.items) && p.items.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;font-size:12.5px">${p.items.map((i: any) => `<tr><td style="padding:6px 0;border-top:1px solid ${BRAND.line}">${i.qty} × ${i.name}<div style="color:${BRAND.soft};font-size:11px">for ${i.member}</div></td><td align="right" style="padding:6px 0;border-top:1px solid ${BRAND.line};white-space:nowrap">${money(i.price * i.qty)}</td></tr>`).join("")}</table>` : ""}
-      <p style="margin:18px 0 0;font-size:13px;color:${BRAND.soft}">Show the code at the counter. The locker is not required — the counter host checks it off.</p>`
+      ${Array.isArray(p.items) && p.items.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;font-size:12.5px">${p.items.map((i: any) => `<tr><td style="padding:6px 0;border-top:1px solid ${BRAND.line}">${i.qty} × ${i.name}</td><td align="right" style="padding:6px 0;border-top:1px solid ${BRAND.line};white-space:nowrap">${money(i.price * i.qty)}</td></tr>`).join("")}</table>` : ""}
+      <p style="margin:18px 0 0;font-size:13px;color:${BRAND.soft}">Read the OTP to your rider at handover. It is the only way the drop can be closed.</p>`
     ),
   }),
   invite: (p) => ({
@@ -123,28 +122,27 @@ const templates: Record<EmailKind, (p: any) => { subject: string; html: string }
     ),
   }),
   pickup: (p) => ({
-    subject: `Food is at ${p.dropPoint} — code ${p.code}`,
+    subject: `Handover complete at ${p.dropPoint}`,
     html: shell(
-      "It's hot and it's here",
-      `Collect at ${p.dropPoint}, ${p.temp}°C, code ${p.code}.`,
+      "Your run is complete",
+      `Delivered at ${p.dropPoint}. OTP verified by the rider.`,
       `<div style="font-size:15px;line-height:1.7">
-        <div>Drop point: <b>${p.dropPoint}</b> (${p.walkMins} min walk)</div>
-        <div>Holding temperature: <b style="color:${BRAND.green}">${p.temp}°C</b></div>
-        <div>Code: <b style="letter-spacing:4px">${p.code}</b></div>
+        <div>Drop point: <b>${p.dropPoint}</b></div>
+        <div>Handover: <b style="color:${BRAND.green}">OTP verified</b></div>
+        <div>Order: <b>${p.orderId ?? p.code}</b></div>
       </div>
-      <p style="margin:16px 0 0;font-size:13px;color:${BRAND.soft}">If nobody collects in 25 minutes we call you — the counter does not throw food away.</p>`
+      <p style="margin:16px 0 0;font-size:13px;color:${BRAND.soft}">Rate the run from your tracker. Your receipt stays in the app.</p>`
     ),
   }),
   nudge: (p) => ({
-    subject: `${p.from} is waiting on ${money(p.amount)} for lunch`,
+    subject: `Your campus run ${p.orderId} is moving`,
     html: shell(
-      "Your share is pending",
-      `${p.from} paid ${money(p.amount)} of the circle's ${p.orderId}.`,
+      "Your run is on the way",
+      `${p.orderId} is in the kitchen queue.`, 
       `<p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:${BRAND.soft}">
-        ${p.from} covered your part of the ${p.memberCount}-person order while the batch was locked. Settle it in one tap — no screenshots in the WhatsApp group.
+        Your order is paid and batched. Follow the rider on the live map; the handover OTP is in your tracker.
       </p>
-      <div style="font-size:30px;font-weight:800;color:${BRAND.ink}">${money(p.amount)}</div>
-      <p style="margin:14px 0 0;font-size:13px;color:${BRAND.soft}">Circle streak: ${p.streak} days. Unpaid shares pause the streak for everyone.</p>`
+      <p style="margin:14px 0 0;font-size:13px;color:${BRAND.soft}">Nothing is pending on your side.</p>`
     ),
   }),
   ops: (p) => ({
@@ -160,30 +158,30 @@ const templates: Record<EmailKind, (p: any) => { subject: string; html: string }
     subject: `Welcome to Swiggy Circles, ${String(p.name || "student").split(" ")[0]}`,
     html: shell(
       "Your campus runs start now",
-      `Join code ${p.joinCode}. Daily run closes at ${p.cutoff}.`,
+      `Pick a run, pay once, track the rider live.`,
       `<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:${BRAND.soft}">
-        You are on ${p.campus ?? "campus"}. Order with your floor, split the bill automatically, and pay one delivery fee instead of ${p.soloFee ?? 59}.
+        You are on ${p.campus ?? "campus"}. Choose a campus run, pay for your own food once, and follow the batch on the live map. Handover works with a 4-digit OTP.
       </p>
       <div style="border:1px dashed ${BRAND.orange};border-radius:14px;padding:18px;text-align:center">
-        <div style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:${BRAND.soft}">Your circle join code</div>
-        <div style="font-size:28px;font-weight:800;letter-spacing:4px;margin-top:6px">${p.joinCode}</div>
+        <div style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:${BRAND.soft}">Your student ID</div>
+        <div style="font-size:28px;font-weight:800;letter-spacing:4px;margin-top:6px">${p.joinCode ?? "CIRCLES"}</div>
       </div>
-      <p style="margin:16px 0 0;font-size:13px;color:${BRAND.soft}">Next run closes at <b>${p.cutoff}</b>. Add dishes before then and the whole floor ships together.</p>`
+      <p style="margin:16px 0 0;font-size:13px;color:${BRAND.soft}">Next run closes at <b>${p.cutoff ?? "the cut-off shown in the app"}</b>. Add dishes before then and the batch ships together.</p>`
     ),
   }),
   paid: (p) => ({
     subject: `Payment received · ${money(p.amount)} · ${p.orderId}`,
     html: shell(
-      "Your share is settled",
-      `${money(p.amount)} received for ${p.orderId}. ${p.remaining ?? 0} shares still open.`,
+      "Payment received",
+      `${money(p.amount)} received for ${p.orderId}.`,
       `<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:${BRAND.soft}">
-        Thanks, ${p.name ?? "there"}. Your share of the ${p.memberCount ?? ""}-person batch is confirmed.
+        Thanks, ${p.name ?? "there"}. Your order is paid in full — there is no share to settle later.
       </p>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${BRAND.line};border-radius:14px">
         <tr><td style="padding:16px 18px;font-size:13px;line-height:1.9">
           <div>Order: <b>${p.orderId}</b></div>
           <div>Amount paid: <b style="color:${BRAND.green}">${money(p.amount)}</b></div>
-          <div>Pickup code: <b style="letter-spacing:3px">${p.code}</b></div>
+          <div>Handover OTP: <b style="letter-spacing:3px">${p.otp ?? p.code}</b></div>
           <div>Window: <b>${p.window ?? "next campus run"}</b></div>
           <div>Counter: ${p.dropPoint ?? "campus counter"}</div>
         </td></tr>

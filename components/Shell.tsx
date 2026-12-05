@@ -12,43 +12,40 @@ import { inr } from "@/lib/format";
 const NAV = [
   { href: "/store", label: "Order food" },
   { href: "/track", label: "Live track" },
-  { href: "/circle", label: "Circle" },
-  { href: "/account", label: "My account" },
+  { href: "/account", label: "My orders" },
+  { href: "/docs", label: "How it works" },
 ];
 
 const MORE = [
-  { href: "/search", label: "Search", hint: "dishes, kitchens, screens" },
-  { href: "/dashboard", label: "Circle insights", hint: "streak, savings, habits" },
-  { href: "/ops", label: "Ops wall", hint: "live kitchens + fleet" },
-  { href: "/admin", label: "Admin console", hint: "orders, mail, settings" },
-  { href: "/impact", label: "Business model", hint: "the numbers" },
-  { href: "/mailbox", label: "Email outbox", hint: "every receipt" },
-  { href: "/docs", label: "Docs", hint: "how it works" },
+  { href: "/search", label: "Search", hint: "dishes, kitchens, cuisines" },
+  { href: "/dashboard", label: "My dashboard", hint: "orders, runs, savings" },
+  { href: "/mailbox", label: "My receipts", hint: "emails sent to you" },
+  { href: "/delivery", label: "Delivery app", hint: "partners · runs · OTP handover" },
+  { href: "/admin", label: "God-mode admin", hint: "password required" },
 ];
 
 const SWATCHES = [
-  { href: "/", label: "Home", hint: "the pitch in one screen" },
-  { href: "/store", label: "Order food", hint: "12 kitchens · 72 dishes · shared cart" },
-  { href: "/search", label: "Search everything", hint: "dishes, kitchens, cuisines, screens" },
+  { href: "/", label: "Home", hint: "today's run" },
+  { href: "/store", label: "Order food", hint: "12 kitchens · 72 dishes · personal cart" },
+  { href: "/search", label: "Search everything", hint: "dishes, kitchens, cuisines" },
   { href: "/collections/bestsellers", label: "Bestsellers", hint: "what campus reorders" },
   { href: "/collections/late-night", label: "Late night", hint: "open past midnight" },
-  { href: "/circle", label: "Build a circle", hint: "invite floor-mates" },
-  { href: "/checkout", label: "Checkout", hint: "review → split → pay" },
-  { href: "/track", label: "Track live", hint: "rider on the map" },
-  { href: "/account", label: "My account", hint: "orders, saved dishes, payments" },
-  { href: "/dashboard", label: "Circle insights", hint: "streak, savings, habits" },
-  { href: "/ops", label: "Ops console", hint: "live kitchen + hub load" },
-  { href: "/admin", label: "Admin console", hint: "analytics, funnel, exports" },
-  { href: "/mailbox", label: "Email outbox", hint: "every receipt, rendered" },
-  { href: "/impact", label: "Business model", hint: "the numbers and sources" },
+  { href: "/checkout", label: "Checkout", hint: "review → pay → OTP" },
+  { href: "/track", label: "Track my order", hint: "live rider, OTP, chat" },
+  { href: "/account", label: "My orders", hint: "orders, saved dishes, payments" },
+  { href: "/dashboard", label: "My dashboard", hint: "runs, savings, habits" },
+  { href: "/mailbox", label: "My receipts", hint: "every receipt, rendered" },
+  { href: "/delivery", label: "Delivery app", hint: "claim runs, verify OTP" },
+  { href: "/admin", label: "Admin console", hint: "god-mode operations" },
+  { href: "/docs", label: "Help", hint: "windows, payments, OTP" },
   { href: "/login", label: "Sign in", hint: "or use the demo student" },
 ];
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { lines, quote, circle } = useCircle();
-  const { ops, connected } = useLive("all");
+  const { lines, quote } = useCircle();
+  const { pulse } = useLive("public");
   const [open, setOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState("");
@@ -106,6 +103,40 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(t);
   }, [query, palette]);
 
+  // The partner app and the control room are separate surfaces, not pages of
+  // the customer storefront. They get their own minimal chrome.
+  if (pathname.startsWith("/delivery") || pathname.startsWith("/admin")) {
+    return (
+      <div className="flex min-h-screen flex-col">
+        <div className="sticky top-0 z-40 border-b border-white/8 bg-[#07070a]/85 backdrop-blur-xl">
+          <div className="mx-auto flex h-12 w-full max-w-[1440px] items-center gap-3 px-4 sm:px-6">
+            <Link href="/" className="flex items-center gap-2">
+              <span className="relative grid h-6 w-6 place-items-center rounded-full gradient-brand">
+                <span className="absolute h-2.5 w-2.5 rounded-full border-2 border-black/85" />
+              </span>
+              <span className="text-[12.5px] font-bold tracking-[-0.02em]">Swiggy Circles</span>
+            </Link>
+            <span className="pill !py-0.5 !text-[8.5px] uppercase tracking-[0.12em]">
+              {pathname.startsWith("/admin") ? "admin app" : "partner app"}
+            </span>
+            <div className="ml-auto flex items-center gap-1 text-[11px]">
+              <Link href="/store" className={`rounded-full px-2.5 py-1 ${!pathname.startsWith("/admin") && !pathname.startsWith("/delivery") ? "bg-white/10" : "text-[var(--color-soft)]"}`}>
+                Customer
+              </Link>
+              <Link href="/delivery" className={`rounded-full px-2.5 py-1 ${pathname.startsWith("/delivery") ? "bg-white/10 text-white" : "text-[var(--color-soft)]"}`}>
+                Partner
+              </Link>
+              <Link href="/admin" className={`rounded-full px-2.5 py-1 ${pathname.startsWith("/admin") ? "bg-white/10 text-white" : "text-[var(--color-soft)]"}`}>
+                Admin
+              </Link>
+            </div>
+          </div>
+        </div>
+        <main className="flex-1">{children}</main>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b border-white/8 bg-[#07070a]/80 backdrop-blur-xl">
@@ -117,9 +148,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </span>
             <span className="text-[15px] font-bold tracking-[-0.03em]">
               Swiggy <span className="text-[var(--color-brand)]">Circles</span>
-            </span>
-            <span className="ml-1 hidden rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[9.5px] font-medium text-[var(--color-soft)] sm:inline">
-              v3
             </span>
           </Link>
 
@@ -162,9 +190,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     </Link>
                   ))}
                   <div className="mt-1 border-t border-white/8 pt-1">
-                    <Link href="/ops" onClick={() => setMore(false)} className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] text-[var(--color-soft)] hover:bg-white/6">
-                      <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-[var(--color-mint)]" : "bg-white/30"}`} />
-                      {ops ? `${ops.active} batches live now` : "live feed offline"}
+                    <Link href="/track" onClick={() => setMore(false)} className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] text-[var(--color-soft)] hover:bg-white/6">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-mint)]" />
+                      {pulse ? `${pulse.batches} batches moving on campus` : "campus feed connecting"}
                     </Link>
                   </div>
                 </div>
@@ -190,12 +218,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   {lines.length}
                 </span>
                 <span className="tabular">{inr(quote.total)}</span>
-                <span className="text-[var(--color-soft)]">· {circle.members.length} heads</span>
+                <span className="text-[var(--color-soft)]">· {quote.itemCount} items</span>
               </Link>
             )}
 
             {user ? (
-              <Link href="/dashboard" className="flex items-center gap-2 rounded-full border border-white/10 bg-white/4 py-1 pl-1 pr-3 hover:border-white/25">
+              <Link href="/account" className="flex items-center gap-2 rounded-full border border-white/10 bg-white/4 py-1 pl-1 pr-3 hover:border-white/25">
                 <span className="grid h-6 w-6 place-items-center rounded-full gradient-brand text-[10.5px] font-bold text-black">
                   {user.name.slice(0, 2).toUpperCase()}
                 </span>
@@ -251,12 +279,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </p>
             </div>
             <div className="flex flex-wrap gap-x-8 gap-y-2 text-[11.5px] text-[var(--color-soft)]">
-              <Link href="/impact" className="hover:text-white">Business model</Link>
-              <Link href="/docs" className="hover:text-white">How it works</Link>
-              <Link href="/ops" className="hover:text-white">Ops console</Link>
-              <Link href="/admin" className="hover:text-white">Admin analytics</Link>
-              <Link href="/mailbox" className="hover:text-white">Email outbox</Link>
-              <a href="/api/mcp" target="_blank" rel="noreferrer" className="hover:text-white">MCP status</a>
+              <Link href="/store" className="hover:text-white">Order food</Link>
+              <Link href="/track" className="hover:text-white">Track an order</Link>
+              <Link href="/delivery" className="hover:text-white">Delivery app</Link>
+              <Link href="/docs" className="hover:text-white">Help</Link>
+              <Link href="/admin" className="hover:text-white">Admin console</Link>
             </div>
           </div>
           <p className="mono mt-8 text-[10px] text-white/25">

@@ -179,7 +179,7 @@ export function MapCanvas({
         </span>
         {order && (
           <span className="pill pill-brand !bg-black/70 !backdrop-blur-md">
-            {order.stage === "READY" ? "Arrived" : `${order.minutesLeft} min out`}
+            {order.stage === "DELIVERED" ? "Delivered" : `${order.minutesLeft} min out`}
           </span>
         )}
       </div>

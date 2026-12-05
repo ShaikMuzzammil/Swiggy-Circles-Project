@@ -52,9 +52,9 @@ export function DishCard({
   layout?: "row" | "grid";
   onOpen?: () => void;
 }) {
-  const { add, setQty, activeMember, qtyOf } = useCircle();
+  const { add, setQty, qtyOf } = useCircle();
   const qty = qtyOf(restaurantId, item.id);
-  const key = `${restaurantId}::${item.id}::${activeMember}`;
+  const key = `${restaurantId}::${item.id}`;
   const max = item.maxQty ?? 6;
   const discount = item.mrp && item.mrp > item.price ? Math.round(((item.mrp - item.price) / item.mrp) * 100) : 0;
 
@@ -63,7 +63,7 @@ export function DishCard({
       <button
         onClick={(e) => {
           e.stopPropagation();
-          add(activeMember, restaurantId, item.id);
+          add(restaurantId, item.id);
         }}
         disabled={item.soldOut}
         className="rounded-lg border border-white/15 bg-[#14151c] px-4 py-1.5 text-[11.5px] font-bold tracking-[0.02em] text-[var(--color-brand2)] shadow-[0_6px_18px_-8px_rgba(0,0,0,0.9)] transition hover:border-[var(--color-brand)]/60 hover:bg-[#1b1c25] disabled:opacity-40"

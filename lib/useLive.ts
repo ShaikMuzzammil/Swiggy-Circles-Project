@@ -10,31 +10,95 @@ export interface OpsSnapshot {
   gov: number;
   saved: number;
   riders: number;
+  batches: number;
   bags: number;
   soloTripsAvoided: number;
   hubLoad: { id: string; name: string; orders: number; capacity: number }[];
 }
 
+export interface CampusPulse {
+  active: number;
+  ready: number;
+  batches: number;
+  riders: number;
+  meals: number;
+  saved: number;
+}
+
+export interface AvailableRun {
+  slotId: string;
+  label: string;
+  window: string;
+  dispatchISO: string;
+  orders: number;
+  meals: number;
+  itemCount: number;
+  dropPoints: string[];
+  payout: number;
+  distanceKm: number;
+}
+
+export interface PartnerProfile {
+  id: string;
+  name: string;
+  phone: string;
+  vehicle: string;
+  zone: string;
+  rating: number;
+  deliveries: number;
+  earnings: number;
+  status: "available" | "on_run" | "offline";
+  lat: number;
+  lng: number;
+}
+
 interface LiveState {
   orders: PublicOrder[];
+  pulse: CampusPulse | null;
   ops: OpsSnapshot | null;
+  runs: AvailableRun[];
+  partner: PartnerProfile | null;
   connected: boolean;
   at: string | null;
 }
 
+export type LiveScope = "mine" | "public" | "order" | "delivery" | "admin";
+
 /**
- * One EventSource per tab. The server sends a full snapshot every 1.2s, so
- * every screen — student tracker, friend's payment sheet, ops wall — is looking
- * at the same row in the database, not at a local animation.
+ * One EventSource per tab.
+ *
+ * `public` carries counts only — never another student's order. `mine`,
+ * `order`, `delivery` and `admin` are authorised server-side, so a changed
+ * query string cannot widen what this tab is allowed to read.
  */
-export function useLive(scope: "all" | "mine" = "all", enabled = true): LiveState {
-  const [state, setState] = useState<LiveState>({ orders: [], ops: null, connected: false, at: null });
+export function useLive(
+  scope: LiveScope = "public",
+  options: { enabled?: boolean; orderId?: string | null; token?: string | null } | boolean = {}
+): LiveState {
+  const opts = typeof options === "boolean" ? { enabled: options } : options;
+  const enabled = opts.enabled ?? true;
+  const orderId = opts.orderId ?? null;
+  const token = opts.token ?? null;
+
+  const [state, setState] = useState<LiveState>({
+    orders: [],
+    pulse: null,
+    ops: null,
+    runs: [],
+    partner: null,
+    connected: false,
+    at: null,
+  });
   const sourceRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
+    if (scope === "order" && !orderId) return;
     let closed = false;
-    const es = new EventSource(`/api/stream?scope=${scope}`);
+    const qs = new URLSearchParams({ scope });
+    if (orderId) qs.set("id", orderId);
+    if (token) qs.set("token", token);
+    const es = new EventSource(`/api/stream?${qs.toString()}`);
     sourceRef.current = es;
 
     es.onopen = () => setState((s) => ({ ...s, connected: true }));
@@ -44,7 +108,10 @@ export function useLive(scope: "all" | "mine" = "all", enabled = true): LiveStat
         if (closed) return;
         setState({
           orders: data.orders ?? [],
+          pulse: data.pulse ?? null,
           ops: data.ops ?? null,
+          runs: data.runs ?? [],
+          partner: data.partner ?? null,
           connected: true,
           at: data.at ?? null,
         });
@@ -62,17 +129,16 @@ export function useLive(scope: "all" | "mine" = "all", enabled = true): LiveStat
       es.close();
       sourceRef.current = null;
     };
-  }, [scope, enabled]);
+  }, [scope, enabled, orderId, token]);
 
   return state;
 }
 
 /** Small helper for pages that only need their own order. */
-export function useOrder(orderId: string | null) {
-  const { orders, connected } = useLive("all", Boolean(orderId));
+export function useOrder(orderId: string | null, token?: string | null) {
+  const { orders, connected } = useLive("order", { enabled: Boolean(orderId), orderId, token });
   return {
     order: orderId ? orders.find((o) => o.id === orderId) ?? null : null,
     connected,
-    all: orders,
   };
 }
