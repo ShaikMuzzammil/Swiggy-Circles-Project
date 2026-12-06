@@ -109,6 +109,8 @@ interface Overview {
     announcement: string;
     opsPhone: string;
     adminEmail?: string;
+    upiId?: string;
+    upiName?: string;
   };
   totals: {
     orders: number;
@@ -135,6 +137,8 @@ interface Overview {
   users: { id: string; name: string; email: string; phone: string; room: string; createdAt: string; streakDays: number; totalSaved: number; orders: number }[];
   counters: { id: string; name: string; walkMins: number; capacity: number; host: string }[];
 }
+
+const STAGE_KEYS = ["PLACED", "BATCHING", "COOKING", "RIDER_ASSIGNED", "PICKED_UP", "EN_ROUTE", "AT_DROP", "DELIVERED"] as const;
 
 const TABS = [
   "Overview",
@@ -172,6 +176,7 @@ export default function AdminConsole() {
   const [testTo, setTestTo] = useState("");
   const [testKind, setTestKind] = useState("receipt");
   const [form, setForm] = useState({ name: "", email: "", phone: "", password: "" });
+  const [broadcast, setBroadcast] = useState("");
   const [settings, setSettings] = useState<Overview["settings"] | null>(null);
 
   const load = useCallback(async () => {
@@ -580,7 +585,16 @@ export default function AdminConsole() {
                         <Badge tone={o.cancelledAt ? "rose" : o.stage === "DELIVERED" ? "mint" : "brand"}>
                           {o.cancelledAt ? "cancelled" : o.stage.toLowerCase()}
                         </Badge>
-                        <p className="mt-1 text-[9px] text-[var(--color-faint)]">{o.stageIndex + 1}/8</p>
+                        <select
+                          className="mt-1 block max-w-[118px] rounded border border-white/12 bg-[#14151c] px-1 py-0.5 text-[9px] text-[var(--color-soft)]"
+                          value={o.stage}
+                          onChange={(e) => act("/api/admin/orders", { id: o.id, action: "setStage", stage: e.target.value }, "PATCH", "Stage set")}
+                          disabled={busy !== "" || Boolean(o.cancelledAt)}
+                        >
+                          {STAGE_KEYS.map((s) => (
+                            <option key={s} value={s}>{s.replace("_", " ").toLowerCase()}</option>
+                          ))}
+                        </select>
                       </td>
                       <td className="py-2">
                         <p className="text-[10px]">{o.partnerName ?? "unclaimed"}</p>
@@ -783,6 +797,30 @@ export default function AdminConsole() {
             </span>
           </div>
 
+          <div className="panel flex flex-wrap items-end gap-2 p-4">
+            <div className="min-w-[240px] flex-1">
+              <label htmlFor="broadcast" className="text-[10px] uppercase tracking-[0.12em] text-[var(--color-faint)]">
+                Email every customer ({data.totals.users})
+              </label>
+              <input
+                id="broadcast"
+                className="field mt-1"
+                placeholder="Run update, rain pause, new counter…"
+                value={broadcast}
+                onChange={(e) => setBroadcast(e.target.value)}
+                maxLength={400}
+              />
+            </div>
+            <button
+              className="btn btn-primary btn-sm"
+              disabled={busy !== ""}
+              onClick={() => act("/api/admin/mail", { broadcast: true, message: broadcast }, "POST", "Broadcast sent")}
+            >
+              Send to all
+            </button>
+            <span className="text-[10px] text-[var(--color-faint)]">One send per customer, copied to the operator inbox.</span>
+          </div>
+
           <div className="panel overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left text-[11px]">
@@ -957,11 +995,23 @@ export default function AdminConsole() {
                   <label htmlFor="admin-email" className="text-[9.5px] uppercase tracking-[0.1em] text-[var(--color-faint)]">Operator copy inbox</label>
                   <input id="admin-email" className="field mt-0.5 !py-2 !text-[11.5px]" placeholder="you@gmail.com" value={settings.adminEmail ?? ""} onChange={(e) => setSettings({ ...settings, adminEmail: e.target.value })} />
                 </div>
+                <div>
+                  <label htmlFor="upi-id" className="text-[9.5px] uppercase tracking-[0.1em] text-[var(--color-faint)]">Payments UPI ID</label>
+                  <input id="upi-id" className="field mono mt-0.5 !py-2 !text-[11.5px]" placeholder="campuscircle@upi" value={settings.upiId ?? ""} onChange={(e) => setSettings({ ...settings, upiId: e.target.value })} />
+                </div>
+                <div>
+                  <label htmlFor="upi-name" className="text-[9.5px] uppercase tracking-[0.1em] text-[var(--color-faint)]">Payee name</label>
+                  <input id="upi-name" className="field mt-0.5 !py-2 !text-[11.5px]" placeholder="Swiggy CampusCircle" value={settings.upiName ?? ""} onChange={(e) => setSettings({ ...settings, upiName: e.target.value })} />
+                </div>
               </div>
               <div>
                 <label htmlFor="announce" className="text-[9.5px] uppercase tracking-[0.1em] text-[var(--color-faint)]">Banner announcement</label>
                 <input id="announce" className="field mt-0.5 !py-2 !text-[11.5px]" placeholder="Runs paused for rain until 8 pm" value={settings.announcement} onChange={(e) => setSettings({ ...settings, announcement: e.target.value })} />
               </div>
+
+              <p className="rounded-lg border border-white/8 bg-white/3 px-3 py-2 text-[10px] leading-relaxed text-[var(--color-soft)]">
+                The universal QR at checkout pays this UPI ID directly. Update it before the demo so students pay your account, not a placeholder.
+              </p>
 
               <div className="flex gap-2">
                 <button className="btn btn-primary btn-sm" disabled={busy !== ""} onClick={() => act("/api/admin/settings", settings, "PUT", "Settings saved")}>

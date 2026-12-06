@@ -23,6 +23,10 @@ export interface AdminSettings {
   opsPhone: string;
   /** Copy of every transactional email goes here (the owner's inbox). */
   adminEmail: string;
+  /** Every checkout payment is collected on this UPI account. */
+  upiId: string;
+  /** Payee name shown in the student's UPI app. */
+  upiName: string;
 }
 
 export const DEFAULT_SETTINGS: AdminSettings = {
@@ -33,6 +37,8 @@ export const DEFAULT_SETTINGS: AdminSettings = {
   announcement: "",
   opsPhone: "+91 90000 00000",
   adminEmail: "",
+  upiId: "campuscircle@upi",
+  upiName: "Swiggy CampusCircle",
 };
 
 /** One password-reset grant. `token` is the SHA-256 of the emailed secret. */

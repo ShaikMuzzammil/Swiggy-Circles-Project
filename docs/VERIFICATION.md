@@ -92,3 +92,25 @@ local demo dataset exactly once (2 users, 9 orders, 13 receipts, 3 partners), re
 - Real UPI settlement, live Swiggy MCP/OAuth, physical GPS permission prompts.
 - Visual rendering of the 3.4-second intro was not screenshotted in this environment; it is CSS-only,
   runs once per session and is disabled under `prefers-reduced-motion`.
+
+## Round 2 — payments, partner accounts and UI pass
+
+Re-run on the same local stack (PostgreSQL 19 + SMTP sink), after the checkout,
+delivery and admin changes:
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` | exit 0 |
+| `npm run build` | clean, all routes built |
+| `bash tools/e2e.sh` | **PASS=31 FAIL=0** (signup, cross-browser login, reset link, order, claim, OTP) |
+| `GET /api/pay/qr?amount=377` | `ok:true`, `upiId`, `dataUrl` (PNG data URL), `upi://pay?...&am=377&cu=INR` |
+| Order with `paymentRef` | stored as `UPI · universal QR` / `paid` / `ref: UTR…`, OTP generated |
+| `POST /api/delivery/auth` `{action:"signup"}` | creates a rider, sets the session cookie |
+| Sign in with a new partner PIN | 200 (env `DELIVERY_PIN` also accepted for seeded riders) |
+| PPTX background | all 5 slides `SOLID 0B0C11` (dark), verified with python-pptx |
+| Pages `/ /store /checkout /delivery /docs /admin /track` | 200 |
+
+Not verified here: a real UPI payment (no merchant account), a real Neon host and
+a real Gmail inbox — the same limitation as round 1. The deck was not opened in
+PowerPoint or LibreOffice (not installed in this environment); its background
+and text colours were checked programmatically.

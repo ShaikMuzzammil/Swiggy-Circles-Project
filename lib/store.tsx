@@ -27,7 +27,7 @@ interface Ctx {
   setCoupon: (c: string | null) => void;
   setDropPoint: (d: string) => void;
   setSlotId: (id: string) => void;
-  place: (email: string, note?: string, slot?: string) => Promise<{ order: import("./types").PublicOrder; accessToken?: string }>;
+  place: (email: string, note?: string, slot?: string, paymentRef?: string) => Promise<{ order: import("./types").PublicOrder; accessToken?: string }>;
   reset: () => void;
 }
 
@@ -159,7 +159,7 @@ export function CircleProvider({ children }: { children: React.ReactNode }) {
   );
 
   const place = useCallback(
-    async (email: string, note?: string, slot?: string) => {
+    async (email: string, note?: string, slot?: string, paymentRef?: string) => {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -171,6 +171,7 @@ export function CircleProvider({ children }: { children: React.ReactNode }) {
           coupon,
           tip,
           paymentMethod: "UPI",
+          paymentRef,
           dropPointId: dropPoint,
           lines: lines.map((l) => ({
             restaurantId: l.restaurantId,

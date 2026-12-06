@@ -25,6 +25,8 @@ export async function PUT(req: Request) {
     announcement: String(body?.announcement ?? "").slice(0, 240),
     opsPhone: String(body?.opsPhone ?? DEFAULT_SETTINGS.opsPhone).slice(0, 40),
     adminEmail: String(body?.adminEmail ?? "").slice(0, 160),
+    upiId: String(body?.upiId ?? DEFAULT_SETTINGS.upiId).trim().slice(0, 120),
+    upiName: String(body?.upiName ?? DEFAULT_SETTINGS.upiName).trim().slice(0, 80),
   };
 
   await writeDBAsync((d) => {

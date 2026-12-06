@@ -21,6 +21,11 @@ export default function DeliveryApp() {
   const [partner, setPartner] = useState<PartnerProfile | null | undefined>(undefined);
   const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
+  const [tab, setTab] = useState<"signin" | "signup">("signin");
+  const [name, setName] = useState("");
+  const [zone, setZone] = useState("Campus · main gate");
+  const [vehicle, setVehicle] = useState("EV scooter");
+  const [demoPinValue, setDemoPinValue] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [toast, setToast] = useState("");
@@ -45,7 +50,10 @@ export default function DeliveryApp() {
   useEffect(() => {
     fetch("/api/delivery/auth")
       .then((r) => r.json())
-      .then((j) => setPartner(j.partner ?? null))
+      .then((j) => {
+        setPartner(j.partner ?? null);
+        setDemoPinValue(j.demoPin ?? null);
+      })
       .catch(() => setPartner(null));
   }, []);
 
@@ -92,6 +100,27 @@ export default function DeliveryApp() {
       setPin("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function signUp(e?: React.FormEvent) {
+    e?.preventDefault();
+    setBusy("signup");
+    setError("");
+    try {
+      const res = await fetch("/api/delivery/auth", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "signup", name, phone, pin, zone, vehicle }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j?.error ?? "Could not create the account");
+      setPartner(j.partner);
+      setPin("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create the account");
     } finally {
       setBusy("");
     }
@@ -248,34 +277,96 @@ export default function DeliveryApp() {
             </div>
             <h1 className="mt-4 text-[28px] font-bold tracking-[-0.045em]">One run. One bag.</h1>
             <p className="mt-2 text-[12px] leading-relaxed text-[var(--color-soft)]">
-              Claim a whole campus run, follow the live route, and close each drop with the student&rsquo;s 4-digit OTP. This
-              app never shows another partner&rsquo;s claimed runs.
+              Claim a whole campus run, follow the live route, and close each drop with the student&rsquo;s 4-digit OTP.
             </p>
 
-            <form onSubmit={signIn} className="mt-5 space-y-2.5">
-              <div>
-                <label htmlFor="phone" className="text-[10px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Phone</label>
-                <input id="phone" className="field mt-1" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="90000 41122" autoComplete="tel" />
-              </div>
-              <div>
-                <label htmlFor="pin" className="text-[10px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Partner PIN</label>
-                <input id="pin" className="field mt-1" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="rider123" type="password" autoComplete="current-password" />
-              </div>
-              {error && <p className="text-[11px] text-[var(--color-rose)]">{error}</p>}
-              <button disabled={busy === "login"} className="btn btn-primary w-full !py-3">
-                {busy === "login" ? "Checking…" : "Sign in as a partner"}
-              </button>
-            </form>
+            <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
+              {([
+                { id: "signin" as const, label: "Sign in" },
+                { id: "signup" as const, label: "Create account" },
+              ]).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setTab(t.id);
+                    setError("");
+                  }}
+                  className={`rounded-lg py-2 text-[11.5px] font-semibold transition ${
+                    tab === t.id ? "bg-[var(--color-brand)] text-black" : "text-[var(--color-soft)] hover:text-white"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {tab === "signin" ? (
+              <form onSubmit={signIn} className="mt-4 space-y-2.5">
+                <div>
+                  <label htmlFor="phone" className="text-[10px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Phone</label>
+                  <input id="phone" className="field mt-1" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="90000 41122" autoComplete="tel" inputMode="tel" />
+                </div>
+                <div>
+                  <label htmlFor="pin" className="text-[10px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Partner PIN</label>
+                  <input id="pin" className="field mt-1" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Your fleet PIN" type="password" autoComplete="current-password" />
+                </div>
+                {error && <p className="text-[11px] text-[var(--color-rose)]">{error}</p>}
+                <button disabled={busy === "login"} className="btn btn-primary w-full !py-3">
+                  {busy === "login" ? "Checking…" : "Sign in as a partner"}
+                </button>
+                <button type="button" onClick={() => { setTab("signup"); setError(""); }} className="btn btn-quiet w-full !text-[11px]">
+                  New rider? Create a partner account →
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={signUp} className="mt-4 space-y-2.5">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="rname" className="text-[10px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Your name</label>
+                    <input id="rname" className="field mt-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ravi Kumar" autoComplete="name" />
+                  </div>
+                  <div>
+                    <label htmlFor="rphone" className="text-[10px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Mobile number</label>
+                    <input id="rphone" className="field mt-1" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit number" autoComplete="tel" inputMode="tel" />
+                  </div>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="rpin" className="text-[10px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Choose a PIN</label>
+                    <input id="rpin" className="field mt-1" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="At least 4 characters" type="password" autoComplete="new-password" />
+                  </div>
+                  <div>
+                    <label htmlFor="rzone" className="text-[10px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Zone</label>
+                    <input id="rzone" className="field mt-1" value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Chromepet · Gate 2" />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="rvehicle" className="text-[10px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Vehicle</label>
+                  <input id="rvehicle" className="field mt-1" value={vehicle} onChange={(e) => setVehicle(e.target.value)} placeholder="EV scooter · TN 09 …" />
+                </div>
+                {error && <p className="text-[11px] text-[var(--color-rose)]">{error}</p>}
+                <button disabled={busy === "signup"} className="btn btn-primary w-full !py-3">
+                  {busy === "signup" ? "Creating…" : "Create partner account"}
+                </button>
+                <p className="text-center text-[9.5px] leading-relaxed text-[var(--color-faint)]">
+                  Any number of riders can register — each one signs in with their own phone and PIN and sees the same open-run pool.
+                </p>
+              </form>
+            )}
 
             <div className="mt-4 border-t border-white/8 pt-3">
-              <p className="text-[9.5px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Demo partners · PIN rider123</p>
+              <p className="text-[9.5px] uppercase tracking-[0.14em] text-[var(--color-faint)]">
+                Demo partners{demoPinValue ? ` · PIN ${demoPinValue}` : " · fleet PIN"}
+              </p>
               <div className="mt-2 grid gap-1.5">
                 {DEMO.map((d) => (
                   <button
                     key={d.phone}
                     onClick={() => {
+                      setTab("signin");
                       setPhone(d.phone);
-                      setPin("rider123");
+                      setPin(demoPinValue ?? "");
                     }}
                     className="flex items-center justify-between rounded-lg border border-white/8 bg-white/3 px-3 py-2 text-left text-[11px] hover:border-white/20"
                   >
@@ -289,7 +380,11 @@ export default function DeliveryApp() {
               </div>
             </div>
             <p className="mt-3 text-center text-[9.5px] text-[var(--color-faint)]">
-              Set <span className="mono">DELIVERY_PIN</span> in the environment to change the demo PIN.
+              {demoPinValue ? (
+                <>Fleet PIN is <span className="mono text-white">{demoPinValue}</span>. Set <span className="mono">DELIVERY_PIN</span> to change it.</>
+              ) : (
+                <>Use the fleet PIN set in <span className="mono">DELIVERY_PIN</span>, or sign up with your own.</>
+              )}
             </p>
           </div>
         </div>

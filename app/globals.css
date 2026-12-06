@@ -662,3 +662,91 @@ select.field option {
     animation: none !important;
   }
 }
+
+/* ── intro v2 · clean wordmark lockup (3.2s, once per session) ─────────────── */
+.intro-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 26px;
+  text-align: center;
+}
+.intro-grid {
+  position: absolute;
+  inset: 0;
+  opacity: 0.18;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(circle at 50% 45%, black, transparent 72%);
+  animation: introFadeIn 0.6s ease both;
+}
+.intro-kicker {
+  margin: 0;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #8d8a97;
+  animation: introRise 0.7s 0.1s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.intro-screen .intro-name {
+  margin: 16px 0 0;
+  font-size: clamp(2.1rem, 6vw, 3.5rem);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  color: #f7f5f2;
+  animation: introRise 0.75s 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.intro-screen .intro-name span {
+  color: #ff6a00;
+}
+.intro-rule {
+  height: 2px;
+  width: 58px;
+  margin-top: 18px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #ff6a00, #ffb03a);
+  animation: introPop 0.7s 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.intro-screen .intro-tagline {
+  margin: 16px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #f7f5f2;
+  animation: introRise 0.7s 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.intro-foot {
+  margin: 10px 0 0;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  color: #6f6c7a;
+  animation: introRise 0.7s 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.intro-screen .intro-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  margin: 0;
+  height: 2px;
+  width: 100%;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.08);
+}
+.intro-screen .intro-bar span {
+  background: linear-gradient(90deg, #ff6a00, #ffb03a, #ff6a00);
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro-grid,
+  .intro-kicker,
+  .intro-name,
+  .intro-rule,
+  .intro-tagline,
+  .intro-foot {
+    animation: none !important;
+  }
+}

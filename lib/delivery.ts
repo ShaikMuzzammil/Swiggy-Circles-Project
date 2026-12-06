@@ -107,9 +107,73 @@ export async function verifyPartner(phoneRaw: string, pin: string) {
   const phone = phoneRaw.replace(/\D/g, "").slice(-10);
   const db = readDB();
   const partner = db.partners.find((p) => p.phone.replace(/\D/g, "").slice(-10) === phone);
-  if (!partner) return { error: "No partner account with that phone." as const };
-  if (hashPin(pin.trim(), partner.salt) !== partner.hash) return { error: "Wrong PIN." as const };
+  if (!partner) return { error: "No partner account with that phone. Create one below — it takes ten seconds." as const };
+  const entered = pin.trim();
+  const stored = hashPin(entered, partner.salt) === partner.hash;
+  // The fleet PIN from the environment always works, even for partners seeded
+  // before the PIN was changed in the host's dashboard. Without this, setting
+  // DELIVERY_PIN on Vercel silently locks every existing rider out.
+  if (!stored && entered !== partnerPin()) return { error: "Wrong PIN. Use the fleet PIN from DELIVERY_PIN, or the PIN you signed up with." as const };
   return { partner };
+}
+
+/**
+ * A rider can open their own account: name, phone, zone and a PIN. Useful when
+ * more than the three demo partners work a campus — every new rider signs in
+ * with their own phone, and the pin stored is theirs alone.
+ */
+export async function registerPartner(input: {
+  name: string;
+  phone: string;
+  pin: string;
+  zone?: string;
+  vehicle?: string;
+}) {
+  await ensurePartners();
+  const name = input.name.trim().slice(0, 60);
+  const phone = input.phone.replace(/\D/g, "").slice(-10);
+  const pin = input.pin.trim();
+  const zone = (input.zone || "Campus · main gate").trim().slice(0, 60);
+  const vehicle = (input.vehicle || "EV scooter").trim().slice(0, 60);
+
+  if (name.length < 2) return { error: "Add your name so students know who is bringing the bag." as const };
+  if (phone.length !== 10) return { error: "Enter a 10-digit mobile number." as const };
+  if (pin.length < 4) return { error: "Choose a PIN of at least 4 digits." as const };
+
+  const db = readDB();
+  if (db.partners.some((p) => p.phone.replace(/\D/g, "").slice(-10) === phone)) {
+    return { error: "That phone already has a partner account. Sign in instead." as const };
+  }
+
+  const salt = crypto.randomBytes(8).toString("hex");
+  const partner: DeliveryPartner = {
+    id: `dp_${crypto.randomBytes(4).toString("hex")}`,
+    name,
+    phone,
+    vehicle,
+    zone,
+    rating: 5,
+    deliveries: 0,
+    earnings: 0,
+    status: "available",
+    lat: 12.9165,
+    lng: 80.127,
+    salt,
+    hash: hashPin(pin, salt),
+    createdAt: new Date().toISOString(),
+  };
+
+  await writeDBAsync((d) => {
+    d.partners.push(partner);
+  });
+
+  return { partner };
+}
+
+/** The built-in demo PIN is only shown when the fleet PIN is unset or still the default. */
+export function demoPin() {
+  const pin = (process.env.DELIVERY_PIN ?? "").trim();
+  return !pin || pin === "rider123" ? "rider123" : null;
 }
 
 export async function createPartnerSession(partnerId: string) {

@@ -1,96 +1,67 @@
 import Link from "next/link";
 import { LIMITS } from "@/lib/limits";
-import { CUTOFF_GAP_MIN, DEFAULT_LATE_FEE } from "@/lib/slots";
+import { DEFAULT_LATE_FEE } from "@/lib/slots";
 
 export const metadata = { title: "How Swiggy CampusCircle works" };
 
-const FLOW = [
-  {
-    t: "1 · Pick a campus run",
-    d: "A run is a time window: the kitchen seals it at the cut-off, the rider leaves at dispatch and the batch reaches the counter at arrival. The fastest run joins the batch already forming.",
-  },
-  {
-    t: "2 · Fill your own cart",
-    d: `Caps are per order: ${LIMITS.linesPerOrder} dishes, ${LIMITS.perItemQty} units of one dish. There is no member list and no shared bill — the cart belongs to your account.`,
-  },
-  {
-    t: "3 · Pay once",
-    d: "One UPI or card authorisation at checkout. The batch discount is already in the total; nothing is owed to another student afterwards.",
-  },
-  {
-    t: "4 · Track and hand over",
-    d: "Your tracker shows the claimed rider moving on the map, a chat thread and a 4-digit OTP. The rider types that OTP at the drop point; only then is the order marked delivered.",
-  },
+const STEPS = [
+  { n: "1", t: "Pick a run", d: "Choose a time window. The kitchen seals it at the cut-off." },
+  { n: "2", t: "Fill your cart", d: `Up to ${LIMITS.linesPerOrder} dishes. Yours alone — no shared bill.` },
+  { n: "3", t: "Pay once", d: "Scan the campus UPI QR. Your food only, one payment." },
+  { n: "4", t: "Track & collect", d: "Follow the rider live and hand over your 4-digit OTP." },
 ];
 
 const APPS = [
+  { t: "Customer app", href: "/store", who: "students", d: "Menu, timed runs, checkout, receipts and live tracking." },
+  { t: "Partner app", href: "/delivery", who: "riders", d: "Create an account, claim a whole run, share GPS, verify OTPs." },
+  { t: "Admin console", href: "/admin", who: "ops", d: "Every order, partner, message, receipt, price rule and export." },
+];
+
+const FAQ = [
   {
-    t: "Customer app",
-    href: "/store",
-    d: "Menu, timed runs, checkout, receipts, live tracking, OTP and order history.",
-    who: "students",
+    q: "How do riders sign in?",
+    a: "Any rider creates an account with their name, phone, zone and a PIN on /delivery. Demo riders 9000041122–24 also work with the fleet PIN in DELIVERY_PIN (rider123 by default).",
   },
   {
-    t: "Partner app",
-    href: "/delivery",
-    d: "Partners sign in separately, claim a whole run (it disappears for everyone else), share GPS, update stages, chat and verify OTPs.",
-    who: "riders",
+    q: "Where does the money go?",
+    a: "One payment per student to the operator's UPI account, shown as a universal QR at checkout. Students never pay each other and there is no split bill.",
   },
   {
-    t: "God-mode admin",
-    href: "/admin",
-    d: "Password-gated control room: every order, partner, message, receipt, pricing rule, pause switch and CSV export.",
-    who: "ops",
+    q: "What is the late fee?",
+    a: `A run closes its cart before dispatch. Joining a sealed run costs ₹${DEFAULT_LATE_FEE}, shown before you pay and printed on the receipt.`,
+  },
+  {
+    q: "How is the OTP assigned?",
+    a: "A 4-digit handover code is generated the moment the order is placed, emailed to the student, and printed in their tracker. Only the rider who claimed the run can type it.",
+  },
+  {
+    q: "Does it work across browsers?",
+    a: "Yes. Accounts, sessions and orders live in Postgres, so signing in on another browser or device finds the same account and orders.",
   },
 ];
 
 export default function DocsPage() {
   return (
-    <div className="mx-auto w-full max-w-[1000px] px-4 pb-24 pt-8 sm:px-6">
-      <p className="eyebrow">Help & product guide</p>
-      <h1 className="mt-2 text-[34px] font-bold tracking-[-0.045em]">A personal order inside a shared run.</h1>
-      <p className="mt-3 max-w-2xl text-[13.5px] leading-relaxed text-[var(--color-soft)]">
-        Swiggy CampusCircle groups campus orders into time-limited kitchen runs so one rider carries the whole batch. You pay
-        for your own food once; the batch only lowers the delivery fee.
+    <div className="mx-auto w-full max-w-[980px] px-4 pb-24 pt-8 sm:px-6">
+      <p className="eyebrow">Help</p>
+      <h1 className="mt-2 text-[32px] font-bold tracking-[-0.045em]">One order. One run. One payment.</h1>
+      <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-[var(--color-soft)]">
+        Campus orders are batched into timed kitchen runs, so a single rider carries the whole window. You still pay only for
+        your own food.
       </p>
 
-      <div className="mt-8 grid gap-3 sm:grid-cols-2">
-        {FLOW.map((s) => (
-          <div key={s.t} className="panel p-4">
-            <p className="text-[12.5px] font-semibold">{s.t}</p>
-            <p className="mt-1.5 text-[11.5px] leading-relaxed text-[var(--color-soft)]">{s.d}</p>
+      <div className="mt-7 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        {STEPS.map((s) => (
+          <div key={s.n} className="panel p-4">
+            <span className="grid h-6 w-6 place-items-center rounded-full gradient-brand text-[11px] font-bold text-black">{s.n}</span>
+            <p className="mt-2.5 text-[12.5px] font-semibold">{s.t}</p>
+            <p className="mt-1 text-[10.5px] leading-relaxed text-[var(--color-soft)]">{s.d}</p>
           </div>
         ))}
       </div>
 
-      <h2 className="mt-10 text-[22px] font-bold tracking-[-0.03em]">Time limits and late fees</h2>
-      <div className="panel mt-3 p-5 text-[12px] leading-relaxed text-[var(--color-soft)]">
-        <p>
-          Every scheduled run closes its cart <b className="text-white">{CUTOFF_GAP_MIN} minutes before dispatch</b>. Between the
-          cut-off and dispatch the kitchen is already sealed, so joining then carries a{" "}
-          <b className="text-[var(--color-brand2)]">₹{DEFAULT_LATE_FEE} late-window fee</b> (configurable in the admin console).
-          Once the rider leaves, the run is closed and checkout asks you to pick the next one.
-        </p>
-        <p className="mt-2">
-          The fee is shown before payment, recomputed on the server when the order is created, and printed on the receipt.
-          There is no hidden charge and no re-pricing after you pay.
-        </p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">
-          {[
-            { k: "Cut-off", v: "Cart locks, late fee starts" },
-            { k: "Dispatch", v: "Rider leaves, run closes" },
-            { k: "Arrival", v: "Bags reach the counter" },
-          ].map((x) => (
-            <div key={x.k} className="rounded-xl border border-white/8 bg-white/3 p-3">
-              <p className="text-[9.5px] uppercase tracking-[0.12em] text-[var(--color-faint)]">{x.k}</p>
-              <p className="mt-1 text-[11px] text-white">{x.v}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <h2 className="mt-10 text-[22px] font-bold tracking-[-0.03em]">Three apps, one platform</h2>
-      <div className="mt-3 grid gap-3 md:grid-cols-3">
+      <h2 className="mt-9 text-[18px] font-bold tracking-[-0.03em]">Open an app</h2>
+      <div className="mt-3 grid gap-2.5 md:grid-cols-3">
         {APPS.map((a) => (
           <Link key={a.t} href={a.href} className="panel group p-4 transition hover:border-white/25">
             <div className="flex items-center justify-between">
@@ -98,71 +69,45 @@ export default function DocsPage() {
               <span className="pill !py-0.5 !text-[9px]">{a.who}</span>
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--color-soft)]">{a.d}</p>
-            <span className="mt-3 inline-block text-[11px] text-[var(--color-brand2)]">Open →</span>
+            <span className="mt-2.5 inline-block text-[11px] text-[var(--color-brand2)]">Open →</span>
           </Link>
         ))}
       </div>
 
-      <h2 className="mt-10 text-[22px] font-bold tracking-[-0.03em]">Demo accounts</h2>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <h2 className="mt-9 text-[18px] font-bold tracking-[-0.03em]">Questions</h2>
+      <div className="mt-3 divide-y divide-white/6 overflow-hidden rounded-2xl border border-white/8">
+        {FAQ.map((f) => (
+          <details key={f.q} className="group bg-white/2 px-4 py-3 open:bg-white/4">
+            <summary className="flex cursor-pointer items-center justify-between gap-3 text-[12px] font-semibold marker:content-none">
+              {f.q}
+              <span className="text-[var(--color-faint)] transition group-open:rotate-45">+</span>
+            </summary>
+            <p className="mt-2 text-[11px] leading-relaxed text-[var(--color-soft)]">{f.a}</p>
+          </details>
+        ))}
+      </div>
+
+      <h2 className="mt-9 text-[18px] font-bold tracking-[-0.03em]">Demo logins</h2>
+      <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
         <div className="panel p-4">
-          <p className="text-[12px] font-semibold">Student</p>
-          <p className="mono mt-1 text-[11px] text-[var(--color-soft)]">arjun@campus.edu / circles123</p>
-          <p className="mt-1 text-[10.5px] text-[var(--color-faint)]">Or use the demo button on the sign-in page.</p>
+          <p className="text-[11.5px] font-semibold">Student</p>
+          <p className="mono mt-1 text-[10.5px] text-[var(--color-soft)]">arjun@campus.edu / circles123</p>
         </div>
         <div className="panel p-4">
-          <p className="text-[12px] font-semibold">Delivery partner</p>
-          <p className="mono mt-1 text-[11px] text-[var(--color-soft)]">9000041122 / your DELIVERY_PIN</p>
-          <p className="mt-1 text-[10.5px] text-[var(--color-faint)]">
-            Divya: 9000041123 · Suresh: 9000041124. The PIN is the <span className="mono">DELIVERY_PIN</span> you set.
-          </p>
+          <p className="text-[11.5px] font-semibold">Rider</p>
+          <p className="mono mt-1 text-[10.5px] text-[var(--color-soft)]">9000041122 / DELIVERY_PIN</p>
         </div>
         <div className="panel p-4">
-          <p className="text-[12px] font-semibold">Admin console</p>
-          <p className="mono mt-1 text-[11px] text-[var(--color-soft)]">/admin · ADMIN_PASSWORD</p>
-          <p className="mt-1 text-[10.5px] text-[var(--color-faint)]">
-            There is no default password in the source. Unset means the console stays locked.
-          </p>
-        </div>
-        <div className="panel p-4">
-          <p className="text-[12px] font-semibold">Limits</p>
-          <ul className="mt-1 space-y-1 text-[10.5px] text-[var(--color-soft)]">
-            <li>• {LIMITS.linesPerOrder} dishes per order · {LIMITS.batchDishes} per batch</li>
-            <li>• {LIMITS.perItemQty} units of one dish · {LIMITS.inFlightOrders} open runs per account</li>
-            <li>• {LIMITS.orderCooldownSec}s between orders · {LIMITS.authAttempts} sign-in attempts / 5 min</li>
-          </ul>
+          <p className="text-[11.5px] font-semibold">Admin</p>
+          <p className="mono mt-1 text-[10.5px] text-[var(--color-soft)]">/admin · ADMIN_PASSWORD</p>
         </div>
       </div>
 
-      <h2 className="mt-10 text-[22px] font-bold tracking-[-0.03em]">The live stack</h2>
-      <div className="panel mt-3 p-5 text-[12px] leading-relaxed text-[var(--color-soft)]">
-        <ul className="space-y-2">
-          <li>• Orders, users, sessions, messages, reset tokens and audit events live in <b className="text-white">Neon Postgres tables</b>, committed before every response — so an account made on your phone signs in on your laptop.</li>
-          <li>• Receipts, OTPs and rider updates are real <b className="text-white">Gmail SMTP</b> sends, with a copy to the operator inbox.</li>
-          <li>• The copilot, rider assistant and admin analyst run on <b className="text-white">Google Gemini</b> with verified numbers only.</li>
-          <li>• Everything is live: the OTP a rider types appears in the customer tracker within a second.</li>
-        </ul>
-        <Link href="/setup" className="mt-3 inline-flex text-[11px] font-semibold text-[var(--color-brand2)]">
-          Check the required keys on /setup →
-        </Link>
-      </div>
-
-      <h2 className="mt-10 text-[22px] font-bold tracking-[-0.03em]">Privacy</h2>
-      <div className="panel mt-3 p-5 text-[12px] leading-relaxed text-[var(--color-soft)]">
-        <ul className="space-y-2">
-          <li>• The campus feed is aggregate only: run counts, servings, partners on a run. No names, ids, emails or money.</li>
-          <li>• A tracker opens only for the account that placed the order, its private bearer token, its claimed rider, or an admin session.</li>
-          <li>• A partner sees only orders on the run they claimed — never the open pool after they take it, and never another partner&apos;s run.</li>
-          <li>• Emails, payment references and access tokens are never sent to another student or to a rider.</li>
-          <li>• There is no shared bill, no member directory and no floor list anywhere in the product.</li>
-        </ul>
-      </div>
-
-      <div className="mt-8 flex flex-wrap gap-2">
+      <div className="mt-7 flex flex-wrap gap-2">
         <Link href="/store" className="btn btn-primary">Order food</Link>
         <Link href="/track" className="btn btn-ghost">Track an order</Link>
         <Link href="/delivery" className="btn btn-ghost">Partner app</Link>
-        <Link href="/admin" className="btn btn-quiet">Admin console</Link>
+        <Link href="/setup" className="btn btn-quiet">Key status</Link>
       </div>
     </div>
   );

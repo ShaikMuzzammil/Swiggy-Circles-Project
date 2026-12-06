@@ -159,7 +159,19 @@ def photo_cover(slide, path, x, y, w, h, border=LINE):
     pic.line.width = Pt(0.9)
 
 
+def paint_bg(slide, fill=BG):
+    """Paint the slide background. Without this a blank layout stays white and
+    every light-on-dark label disappears in PowerPoint and Google Slides."""
+    try:
+        bg = slide.background
+        bg.fill.solid()
+        bg.fill.fore_color.rgb = fill
+    except Exception:
+        rect(slide, -0.05, -0.05, W + 0.1, H + 0.1, fill, None, radius=0)
+
+
 def chrome(slide, num, section):
+    paint_bg(slide)
     eyebrow(slide, "SWIGGY CAMPUSCIRCLE · SMART CAMPUS GROUP FOOD DELIVERY PLATFORM", M, 0.3, SOFT, 8.5)
     text(slide, 11.1, 0.3, 1.6, 0.2, f"{num:02d} / 05", 8, FAINT, MONO, False, PP_ALIGN.RIGHT, track=80)
     hline(slide, M, 7.12, W - 2 * M, LINE, 0.8)

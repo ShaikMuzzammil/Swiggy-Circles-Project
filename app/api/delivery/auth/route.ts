@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import {
   clearPartnerCookie,
   createPartnerSession,
+  demoPin,
   getSessionPartner,
   logoutPartner,
   publicPartner,
+  registerPartner,
   setPartnerCookie,
   verifyPartner,
 } from "@/lib/delivery";
@@ -15,7 +17,8 @@ export const runtime = "nodejs";
 
 export async function GET() {
   const partner = await getSessionPartner();
-  return NextResponse.json({ partner });
+  // Only expose the demo PIN when no fleet PIN is configured.
+  return NextResponse.json({ partner, demoPin: demoPin() });
 }
 
 export async function POST(req: Request) {
@@ -27,7 +30,10 @@ export async function POST(req: Request) {
     );
   }
 
-  const body = (await req.json().catch(() => null)) as { phone?: string; pin?: string; action?: string } | null;
+  const body = (await req.json().catch(() => null)) as
+    | { phone?: string; pin?: string; action?: string; name?: string; zone?: string; vehicle?: string }
+    | null;
+
   if (body?.action === "logout") {
     await logoutPartner();
     await clearPartnerCookie();
@@ -38,6 +44,20 @@ export async function POST(req: Request) {
   const pin = String(body?.pin ?? "");
   if (!phone.trim() || !pin.trim()) {
     return NextResponse.json({ error: "Phone and PIN are required." }, { status: 400 });
+  }
+
+  if (body?.action === "signup") {
+    const created = await registerPartner({
+      name: String(body?.name ?? ""),
+      phone,
+      pin,
+      zone: body?.zone,
+      vehicle: body?.vehicle,
+    });
+    if ("error" in created) return NextResponse.json({ error: created.error }, { status: 400 });
+    const { token, exp } = await createPartnerSession(created.partner.id);
+    await setPartnerCookie(token, exp);
+    return NextResponse.json({ partner: publicPartner(created.partner), created: true });
   }
 
   const result = await verifyPartner(phone, pin);

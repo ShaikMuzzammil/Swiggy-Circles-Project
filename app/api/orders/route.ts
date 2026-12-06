@@ -54,6 +54,8 @@ interface Body {
   coupon?: string | null;
   tip?: number;
   paymentMethod?: string;
+  /** UTR / reference the student copied from their UPI app. */
+  paymentRef?: string;
   lines?: { restaurantId: string; itemId: string; qty: number }[];
 }
 
@@ -199,11 +201,11 @@ export async function POST(req: Request) {
     headcount,
     itemCount,
     payment: {
-      method: body.paymentMethod === "card" ? "Campus card" : "UPI",
+      method: body.paymentMethod === "card" ? "Campus card" : "UPI · universal QR",
       status: "paid",
       amount: quote.total,
       at: now.toISOString(),
-      ref: `pay_${crypto.randomBytes(6).toString("hex")}`,
+      ref: String(body.paymentRef ?? "").trim().slice(0, 40) || `pay_${crypto.randomBytes(6).toString("hex")}`,
     },
     createdAt: now.toISOString(),
     etaISO: slot.arriveISO,

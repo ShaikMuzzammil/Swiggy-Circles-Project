@@ -4,23 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useCircle, lineDetails } from "@/lib/store";
-import { KV } from "@/components/ui";
 import { Countdown } from "@/components/Countdown";
 import { RunClock } from "@/components/RunClock";
-import { QuotePanel } from "@/components/QuotePanel";
 import { COUPONS, DROP_POINTS } from "@/lib/data";
 import { inr, clock } from "@/lib/format";
 import { listSlots } from "@/lib/slots";
 import type { PublicOrder } from "@/lib/types";
 
-const STEPS = ["Review", "Pay", "Done"] as const;
-
-const PAY_METHODS = [
-  { id: "gpay", name: "Google Pay", hint: "UPI · arjun@okhdfc", icon: "G" },
-  { id: "phonepe", name: "PhonePe", hint: "UPI · arjun@ybl", icon: "P" },
-  { id: "paytm", name: "Paytm", hint: "UPI · 98765 43210", icon: "₹" },
-  { id: "card", name: "Campus card", hint: "Saved ·•• 4412", icon: "▭" },
-];
+const STEPS = ["Your run", "Pay", "Done"] as const;
 
 export default function CheckoutPage() {
   const { quote, lines, mode, setMode, tip, setTip, coupon, setCoupon, place, setQty, dropPoint, setDropPoint, slotId, setSlotId, batchSize } =
@@ -33,12 +24,14 @@ export default function CheckoutPage() {
   const [nudge, setNudge] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [method, setMethod] = useState("gpay");
+  const [utr, setUtr] = useState("");
   const [order, setOrder] = useState<PublicOrder | null>(null);
+  const [qr, setQr] = useState<{ dataUrl: string | null; upiId: string; name: string } | null>(null);
 
   const slots = useMemo(() => listSlots(), []);
   const slot = slots.find((s) => s.id === slotId) ?? slots[0];
   const lateFee = slot?.status === "late" ? slot.lateFee : 0;
+  const dropName = (DROP_POINTS.find((d) => d.id === dropPoint) ?? DROP_POINTS[0]).name;
 
   const details = lineDetails(lines);
   const grouped = useMemo(() => {
@@ -53,6 +46,20 @@ export default function CheckoutPage() {
       .then((j) => j.user?.email && setEmail((e) => e || j.user.email))
       .catch(() => {});
   }, []);
+
+  // Load the universal QR as soon as the payment step opens, and again if the
+  // total changes (coupon, tip, late fee, run).
+  useEffect(() => {
+    if (step !== 1) return;
+    let alive = true;
+    fetch(`/api/pay/qr?amount=${quote.total}&note=${encodeURIComponent(`Order ${quote.itemCount} items`)}`)
+      .then((r) => r.json())
+      .then((j) => alive && setQr({ dataUrl: j.dataUrl ?? null, upiId: j.upiId ?? "", name: j.name ?? "" }))
+      .catch(() => alive && setQr(null));
+    return () => {
+      alive = false;
+    };
+  }, [step, quote.total, quote.itemCount]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -71,11 +78,14 @@ export default function CheckoutPage() {
   }
 
   async function onPlace() {
-    if (!email.includes("@")) return setError("Add an email so the receipt and OTP can reach you.");
+    if (!email.includes("@")) {
+      setStep(0);
+      return setError("Add an email so the receipt and OTP can reach you.");
+    }
     setBusy(true);
     setError("");
     try {
-      const placed = await place(email, note, slot?.id);
+      const placed = await place(email, note, slot?.id, utr.trim() || undefined);
       setOrder(placed.order);
       setStep(2);
     } catch (e) {
@@ -104,8 +114,88 @@ export default function CheckoutPage() {
     return <Confirmation order={order} onTrack={() => router.push(`/track?id=${order.id}${stored ? `&token=${stored}` : ""}`)} />;
   }
 
+  const summary = (
+    <div className="panel overflow-hidden">
+      <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
+        <p className="text-[12.5px] font-semibold">Order summary</p>
+        <span className="pill !py-0.5 !text-[9px]">{quote.itemCount} items</span>
+      </div>
+
+      <div className="max-h-[230px] overflow-y-auto px-4 py-3">
+        {grouped.length === 0 && <p className="py-4 text-center text-[11px] text-[var(--color-soft)]">Your cart is empty.</p>}
+        {grouped.map(([rid, rows]) => (
+          <div key={rid} className="mb-2.5 last:mb-0">
+            <p className="text-[9.5px] font-semibold uppercase tracking-[0.1em] text-[var(--color-faint)]">{rows[0].restaurant.name}</p>
+            {rows.map((d) => (
+              <div key={d.key} className="mt-1 flex items-baseline gap-2 text-[11px]">
+                <span className="text-[12px]">{d.item.emoji}</span>
+                <span className="min-w-0 flex-1 truncate">{d.item.name}</span>
+                <span className="tabular text-[var(--color-faint)]">×{d.qty}</span>
+                <span className="tabular w-12 text-right font-semibold">{inr(d.item.price * d.qty)}</span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      <div className="border-t border-white/8 px-4 py-3 text-[11px]">
+        <Row k="Item total" v={inr(quote.itemTotal)} />
+        <Row k="Batch delivery" v={inr(quote.deliveryFee)} tone="mint" />
+        {quote.platformFee > 0 && <Row k="Platform fee" v={inr(quote.platformFee)} />}
+        {quote.tip > 0 && <Row k="Rider tip" v={inr(quote.tip)} />}
+        {quote.lateFee > 0 && <Row k="Late-window fee" v={inr(quote.lateFee)} tone="rose" />}
+        {quote.discount > 0 && <Row k="Coupon" v={`− ${inr(quote.discount)}`} tone="mint" />}
+        <div className="mt-2 flex items-baseline justify-between border-t border-white/8 pt-2">
+          <span className="text-[12px] font-semibold">You pay</span>
+          <span className="tabular text-[18px] font-bold">{inr(quote.total)}</span>
+        </div>
+        <p className="mt-1 text-[9.5px] text-[var(--color-faint)]">Saved {inr(quote.saved)} vs ordering alone · paid once, no split</p>
+      </div>
+
+      <div className="border-t border-white/8 px-4 py-3 text-[10.5px]">
+        <p className="flex justify-between gap-2">
+          <span className="text-[var(--color-faint)]">Drop point</span>
+          <span className="text-right font-medium">{dropName.split("—")[0]}</span>
+        </p>
+        <p className="mt-1 flex justify-between gap-2">
+          <span className="text-[var(--color-faint)]">Run</span>
+          <span className="text-right font-medium">{slot?.label} · {slot?.window}</span>
+        </p>
+        <p className="mt-1 flex justify-between gap-2">
+          <span className="text-[var(--color-faint)]">Handover</span>
+          <span className="text-right font-medium">{mode === "door" ? "Hostel door" : "Counter"} · OTP</span>
+        </p>
+        <p className="mt-1 flex justify-between gap-2">
+          <span className="text-[var(--color-faint)]">Receipt to</span>
+          <span className="max-w-[170px] truncate text-right font-medium">{email || "sign in first"}</span>
+        </p>
+      </div>
+
+      <div className="px-4 pb-4">
+        {step === 0 && (
+          <button className="btn btn-primary w-full !py-3" onClick={() => setStep(1)} disabled={quote.uniqueItems === 0}>
+            Continue to payment · {inr(quote.total)}
+          </button>
+        )}
+        {step === 1 && (
+          <>
+            <button className="btn btn-primary w-full !py-3" onClick={onPlace} disabled={busy || !email.includes("@")}>
+              {busy ? "Placing the order…" : `I have paid ${inr(quote.total)} · place order`}
+            </button>
+            <button className="btn btn-quiet mt-1 w-full !text-[11px]" onClick={() => setStep(0)}>
+              ← change the run
+            </button>
+          </>
+        )}
+        <p className="mt-2 text-center text-[9px] leading-relaxed text-[var(--color-faint)]">
+          Prototype · payment is simulated, but the order, OTP and receipt are real.
+        </p>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-4 pb-24 pt-6 sm:px-6">
+    <div className="mx-auto w-full max-w-[1180px] px-4 pb-24 pt-5 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -114,12 +204,9 @@ export default function CheckoutPage() {
             <span className="pill">{batchSize} in this run</span>
             {lateFee > 0 && <span className="pill pill-rose">late fee +{inr(lateFee)}</span>}
           </div>
-          <h1 className="mt-3 text-[30px] font-bold tracking-[-0.045em]">
-            {step === 0 ? "Review your run" : "Pay once, directly"}
+          <h1 className="mt-3 text-[28px] font-bold tracking-[-0.045em]">
+            {step === 0 ? "Build your run" : step === 1 ? "Scan once, pay once" : "Order placed"}
           </h1>
-          <p className="mt-1 text-[12px] text-[var(--color-soft)]">
-            No split bill, no member list. You pay for your own food; the batch lowers the delivery fee.
-          </p>
         </div>
         <Link href="/store" className="btn btn-ghost btn-sm">
           ← Add more dishes
@@ -135,7 +222,7 @@ export default function CheckoutPage() {
           <button
             key={s}
             onClick={() => i < step && setStep(i)}
-            className={`group relative rounded-xl border px-2 py-2 text-left transition ${
+            className={`rounded-xl border px-3 py-2 text-left transition ${
               i === step
                 ? "border-[var(--color-brand)]/60 bg-[var(--color-brand)]/10"
                 : i < step
@@ -153,27 +240,19 @@ export default function CheckoutPage() {
               </span>
               <span className={`text-[11px] font-semibold ${i === step ? "text-white" : i < step ? "text-[var(--color-mint)]" : "text-[var(--color-faint)]"}`}>{s}</span>
             </div>
-            <div className="mt-1.5 h-[2px] overflow-hidden rounded-full bg-white/8">
-              <div className={`h-full rounded-full ${i < step ? "w-full bg-[var(--color-mint)]" : i === step ? "w-2/3 gradient-brand" : "w-0"}`} />
-            </div>
           </button>
         ))}
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_360px]">
+      <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="space-y-4">
           {step === 0 && (
             <>
-              <div className="panel p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[10.5px] uppercase tracking-[0.16em] text-[var(--color-faint)]">When it reaches you</p>
-                  <span className="pill pill-mint !text-[9.5px]">time-limited run</span>
-                </div>
-
+              <section className="panel p-5">
+                <StepTitle n="1" title="Pick your run" hint="The kitchen seals it at the cut-off" />
                 <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   {slots.map((s) => {
                     const on = s.id === slotId;
-                    const leftMin = s.minutesToCutoff;
                     return (
                       <button
                         key={s.id}
@@ -188,66 +267,45 @@ export default function CheckoutPage() {
                         </div>
                         <p className="tabular mt-0.5 text-[12.5px] font-bold text-white">{s.window}</p>
                         <p className="mt-1 text-[9.5px] text-[var(--color-faint)]">
-                          {s.isNow ? `~${s.etaMins} min` : s.status === "late" ? `+${inr(s.lateFee)} after cut-off` : `${leftMin} min to cut-off`}
+                          {s.isNow ? `~${s.etaMins} min` : s.status === "late" ? `+${inr(s.lateFee)} late fee` : `${s.minutesToCutoff} min to cut-off`}
                         </p>
                       </button>
                     );
                   })}
                 </div>
+              </section>
 
-                <p className="mt-2.5 text-[11.5px] leading-relaxed text-[var(--color-soft)]">
-                  {slot?.status === "late" ? (
-                    <>
-                      This run is past its kitchen cut-off. You can still join with a{" "}
-                      <b className="text-[var(--color-rose)]">{inr(lateFee)} priority fee</b>; the kitchen adds it to the
-                      sealed batch. Pick the next run to avoid it.
-                    </>
-                  ) : (
-                    <>
-                      The cart closes 15 minutes before the kitchen locks the batch. After that a {inr(25)} late fee applies,
-                      and once the rider leaves the run is closed.
-                    </>
-                  )}
-                </p>
-              </div>
-
-              <div className="panel p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[10.5px] uppercase tracking-[0.16em] text-[var(--color-faint)]">How it reaches you</p>
-                  <span className="pill pill-mint !text-[9.5px]">one rider, one drop</span>
-                </div>
+              <section className="panel p-5">
+                <StepTitle n="2" title="Where it lands" hint="One rider, one drop point" />
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {[
-                    { id: "hub" as const, t: "Counter pickup", price: 29, d: "Collect at the campus counter with your OTP · recommended", tag: "recommended" },
-                    { id: "door" as const, t: "Hostel doorstep", price: 59, d: "Runner carries the bag from the counter to your room", tag: "late nights" },
+                    { id: "hub" as const, t: "Campus counter", price: 29, d: "Collect at the counter with your OTP" },
+                    { id: "door" as const, t: "Hostel doorstep", price: 59, d: "A runner brings the bag to your room" },
                   ].map((o) => {
                     const on = mode === o.id;
                     return (
                       <button
                         key={o.id}
                         onClick={() => setMode(o.id)}
-                        className={`rounded-2xl border p-4 text-left transition ${
+                        className={`rounded-xl border p-3 text-left transition ${
                           on ? "border-[var(--color-brand)]/60 bg-[var(--color-brand)]/10" : "border-white/8 bg-white/3 hover:border-white/20"
                         }`}
                       >
                         <div className="flex items-center justify-between">
-                          <p className="text-[13px] font-semibold">{o.t}</p>
+                          <p className="text-[12px] font-semibold">{o.t}</p>
                           <span className={`grid h-4 w-4 place-items-center rounded-full border ${on ? "border-[var(--color-brand)]" : "border-white/25"}`}>
                             {on && <span className="h-2 w-2 rounded-full bg-[var(--color-brand)]" />}
                           </span>
                         </div>
-                        <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-soft)]">{o.d}</p>
-                        <div className="mt-2 flex items-center gap-1.5">
-                          <span className="tabular text-[11.5px] font-bold">from {inr(o.price)}</span>
-                          <span className="pill !px-1.5 !py-0 !text-[9px]">{o.tag}</span>
-                        </div>
+                        <p className="mt-0.5 text-[10px] text-[var(--color-soft)]">{o.d}</p>
+                        <p className="tabular mt-1.5 text-[11px] font-bold">from {inr(o.price)}</p>
                       </button>
                     );
                   })}
                 </div>
                 <div className="mt-3">
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Drop point</p>
-                  <select value={dropPoint} onChange={(e) => setDropPoint(e.target.value)} className="field mt-1 !py-2 !text-[12px]">
+                  <label htmlFor="drop" className="text-[9.5px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Drop point</label>
+                  <select id="drop" value={dropPoint} onChange={(e) => setDropPoint(e.target.value)} className="field mt-1 !py-2 !text-[12px]">
                     {DROP_POINTS.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name} · {d.walkMins} min walk
@@ -255,99 +313,58 @@ export default function CheckoutPage() {
                     ))}
                   </select>
                 </div>
-              </div>
+              </section>
 
-              <div className="panel overflow-hidden">
+              <section className="panel overflow-hidden">
                 <div className="flex items-center justify-between border-b border-white/8 px-5 py-3">
-                  <div>
-                    <p className="text-[13px] font-semibold">Your items · {quote.itemCount}</p>
-                    <p className="text-[10px] text-[var(--color-faint)]">One order, one payment</p>
-                  </div>
-                  <Link href="/store" className="text-[10.5px] text-[var(--color-brand2)] hover:underline">
-                    + add dishes
-                  </Link>
+                  <StepTitle n="3" title="Your items" hint="Adjust portions here" inline />
+                  <Link href="/store" className="text-[10.5px] text-[var(--color-brand2)] hover:underline">+ add</Link>
                 </div>
                 <div className="divide-y divide-white/6">
-                  {grouped.map(([rid, rows]) => {
-                    const r = rows[0].restaurant;
-                    return (
-                      <div key={rid} className="px-5 py-3">
-                        <div className="flex items-center gap-2">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={r.image} alt="" className="h-7 w-7 rounded-md object-cover" />
-                          <p className="text-[11.5px] font-semibold">{r.name}</p>
-                          <span className="pill !py-0 !text-[9px]">{rows.length} dishes</span>
-                          <span className="ml-auto text-[9.5px] text-[var(--color-mint)]">batch {r.batchEtaMins} min</span>
-                        </div>
-                        <div className="mt-2 space-y-1.5">
-                          {rows.map((d) => (
-                            <div key={d.key} className="flex items-center gap-2">
-                              <span className="text-[13px]">{d.item.emoji}</span>
-                              <span className="min-w-0 flex-1 truncate text-[11.5px]">{d.item.name}</span>
-                              <div className="flex items-center gap-1">
-                                <button onClick={() => setQty(d.key, d.qty - 1)} className="grid h-5 w-5 place-items-center rounded border border-white/12 text-[10px]">−</button>
-                                <span className="tabular w-3 text-center text-[10.5px]">{d.qty}</span>
-                                <button onClick={() => setQty(d.key, d.qty + 1)} className="grid h-5 w-5 place-items-center rounded border border-white/12 text-[10px]">+</button>
-                              </div>
-                              <span className="tabular w-12 text-right text-[11px] font-semibold">{inr(d.item.price * d.qty)}</span>
-                            </div>
-                          ))}
-                        </div>
+                  {grouped.map(([rid, rows]) => (
+                    <div key={rid} className="px-5 py-3">
+                      <div className="flex items-center gap-2">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={rows[0].restaurant.image} alt="" className="h-7 w-7 rounded-md object-cover" />
+                        <p className="text-[11.5px] font-semibold">{rows[0].restaurant.name}</p>
+                        <span className="ml-auto text-[9.5px] text-[var(--color-mint)]">batch {rows[0].restaurant.batchEtaMins} min</span>
                       </div>
-                    );
-                  })}
+                      <div className="mt-2 space-y-1.5">
+                        {rows.map((d) => (
+                          <div key={d.key} className="flex items-center gap-2">
+                            <span className="text-[13px]">{d.item.emoji}</span>
+                            <span className="min-w-0 flex-1 truncate text-[11.5px]">{d.item.name}</span>
+                            <div className="flex items-center gap-1">
+                              <button onClick={() => setQty(d.key, d.qty - 1)} className="grid h-5 w-5 place-items-center rounded border border-white/12 text-[10px]">−</button>
+                              <span className="tabular w-3 text-center text-[10.5px]">{d.qty}</span>
+                              <button onClick={() => setQty(d.key, d.qty + 1)} className="grid h-5 w-5 place-items-center rounded border border-white/12 text-[10px]">+</button>
+                            </div>
+                            <span className="tabular w-12 text-right text-[11px] font-semibold">{inr(d.item.price * d.qty)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
                   {grouped.length === 0 && <p className="px-5 py-8 text-center text-[12px] text-[var(--color-soft)]">The cart is empty. Add dishes first.</p>}
                 </div>
-              </div>
-            </>
-          )}
+              </section>
 
-          {step === 1 && (
-            <>
-              <div className="panel p-5">
-                <p className="text-[10.5px] uppercase tracking-[0.16em] text-[var(--color-faint)]">Payment method</p>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {PAY_METHODS.map((m) => (
-                    <button
-                      key={m.id}
-                      onClick={() => setMethod(m.id)}
-                      className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${
-                        method === m.id ? "border-[var(--color-brand)]/60 bg-[var(--color-brand)]/10" : "border-white/8 bg-white/3 hover:border-white/20"
-                      }`}
-                    >
-                      <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/8 text-[13px] font-bold">{m.icon}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[12px] font-semibold">{m.name}</span>
-                        <span className="block text-[10px] text-[var(--color-faint)]">{m.hint}</span>
-                      </span>
-                      <span className={`h-3.5 w-3.5 rounded-full border ${method === m.id ? "border-[var(--color-brand)] bg-[var(--color-brand)]" : "border-white/25"}`} />
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-2 text-[10px] text-[var(--color-faint)]">
-                  Simulated payment · the prototype records one direct authorisation for this order. Nobody else owes anything.
-                </p>
-              </div>
-
-              <div className="panel p-5">
-                <div className="grid gap-3 sm:grid-cols-2">
+              <section className="panel p-5">
+                <StepTitle n="4" title="Contact & extras" hint="Receipt and OTP go to this email" />
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="email" className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--color-faint)]">
-                      Receipt + OTP to
-                    </label>
+                    <label htmlFor="email" className="text-[9.5px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Email</label>
                     <input id="email" className="field mt-1" type="email" placeholder="you@college.edu" value={email} onChange={(e) => setEmail(e.target.value)} />
                   </div>
                   <div>
-                    <label htmlFor="note" className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--color-faint)]">
-                      Kitchen note (optional)
-                    </label>
+                    <label htmlFor="note" className="text-[9.5px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Kitchen note (optional)</label>
                     <input id="note" className="field mt-1" placeholder="Less spicy, extra raita…" value={note} onChange={(e) => setNote(e.target.value)} maxLength={160} />
                   </div>
                 </div>
 
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <div>
-                    <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--color-faint)]">Coupon</p>
+                    <p className="text-[9.5px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Coupon</p>
                     <div className="mt-1 flex gap-1.5">
                       <input
                         value={code}
@@ -356,9 +373,7 @@ export default function CheckoutPage() {
                         placeholder="CAMPUS50"
                         className="field !py-2 !text-[11.5px]"
                       />
-                      <button onClick={applyCoupon} className="btn btn-ghost btn-sm">
-                        Apply
-                      </button>
+                      <button onClick={applyCoupon} className="btn btn-ghost btn-sm">Apply</button>
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {Object.keys(COUPONS).map((c) => (
@@ -378,7 +393,7 @@ export default function CheckoutPage() {
                     </div>
                   </div>
                   <div>
-                    <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--color-faint)]">Tip the rider</p>
+                    <p className="text-[9.5px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Tip the rider</p>
                     <div className="mt-1 flex gap-1.5">
                       {[0, 10, 20, 30].map((t) => (
                         <button
@@ -398,86 +413,138 @@ export default function CheckoutPage() {
 
                 {nudge && <p className="mt-2 text-[10.5px] text-[var(--color-mint)]">{nudge}</p>}
                 {error && <p className="mt-2 text-[11px] text-[var(--color-rose)]">{error}</p>}
-              </div>
+              </section>
+            </>
+          )}
 
-              <div className="panel p-5">
-                <p className="text-[11px] font-semibold">What the kitchen sees</p>
-                <p className="mt-1.5 text-[11.5px] leading-relaxed text-[var(--color-soft)]">
-                  One prep list: {quote.uniqueItems} dishes for {quote.batchSize} order{quote.batchSize === 1 ? "" : "s"} in this run. The batch is sealed at the cut-off
-                  {slot?.status === "open" ? ` (${slot.minutesToCutoff} min left)` : " — this one is already sealed"}.
-                </p>
-                <div className="mt-3">
-                  <KV k="Kitchens" v={new Set(lines.map((l) => l.restaurantId)).size} />
-                  <KV k="Run" v={`${slot?.label} · ${slot?.window}`} />
-                  <KV k="Late fee" v={lateFee ? inr(lateFee) : "none"} />
-                  <KV k="Ops cost / order" v={`₹${quote.opsCost.batchPerOrder}`} />
+          {step === 1 && (
+            <>
+              <section className="panel p-5">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--color-faint)]">Pay the campus account</p>
+                    <p className="tabular mt-1 text-[32px] font-bold leading-none">{inr(quote.total)}</p>
+                    <p className="mt-1 text-[11px] text-[var(--color-soft)]">One payment · your food only · no split bill</p>
+                  </div>
+                  <span className="pill pill-mint">UPI · any app</span>
                 </div>
-              </div>
+
+                <div className="mt-4 grid gap-4 sm:grid-cols-[200px_1fr] sm:items-center">
+                  <div className="mx-auto w-full max-w-[200px] rounded-2xl bg-white p-3">
+                    {qr?.dataUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={qr.dataUrl} alt="Universal UPI QR code for this order" className="h-auto w-full" />
+                    ) : (
+                      <div className="grid aspect-square place-items-center text-[10px] text-[#555]">Loading QR…</div>
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Payee</p>
+                    <p className="text-[12.5px] font-semibold">{qr?.name || "Swiggy CampusCircle"}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="mono rounded-lg border border-white/12 bg-white/4 px-2 py-1 text-[11px]">{qr?.upiId || "…"}</span>
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => qr?.upiId && navigator.clipboard?.writeText(qr.upiId).catch(() => {})}
+                      >
+                        Copy UPI ID
+                      </button>
+                    </div>
+                    <ol className="mt-3 space-y-1.5 text-[11px] leading-relaxed text-[var(--color-soft)]">
+                      <li><b className="text-white">1.</b> Scan the QR with GPay, PhonePe, Paytm or any bank app.</li>
+                      <li><b className="text-white">2.</b> Pay exactly <b className="text-white">{inr(quote.total)}</b> to the payee above.</li>
+                      <li><b className="text-white">3.</b> Copy the UTR / reference and paste it below.</li>
+                    </ol>
+                  </div>
+                </div>
+
+                <div className="mt-4 rounded-xl border border-white/8 bg-white/3 p-3">
+                  <label htmlFor="utr" className="text-[9.5px] uppercase tracking-[0.12em] text-[var(--color-faint)]">
+                    UPI reference / UTR (optional, helps ops reconcile)
+                  </label>
+                  <input
+                    id="utr"
+                    value={utr}
+                    onChange={(e) => setUtr(e.target.value.replace(/[^\w]/g, "").slice(0, 24))}
+                    placeholder="e.g. 412345678901"
+                    className="field mono mt-1 !py-2 !text-[12px]"
+                  />
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="max-w-[340px] text-[10px] leading-relaxed text-[var(--color-faint)]">
+                    Every payment lands in the operator&rsquo;s account. Students never pay each other.
+                  </p>
+                  <button className="btn btn-primary !px-5 !py-2.5" onClick={onPlace} disabled={busy || !email.includes("@")}>
+                    {busy ? "Placing…" : `I have paid ${inr(quote.total)}`}
+                  </button>
+                </div>
+                {error && <p className="mt-2 text-[11px] text-[var(--color-rose)]">{error}</p>}
+              </section>
+
+              <section className="panel p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Receipt + OTP to</p>
+                    <p className="truncate text-[12px] font-semibold">{email || "not set"}</p>
+                  </div>
+                  <button onClick={() => setStep(0)} className="btn btn-ghost btn-sm">Edit</button>
+                </div>
+                <p className="mt-2 text-[10px] text-[var(--color-soft)]">
+                  A 4-digit handover OTP is generated the moment this order is placed, emailed to you, and also printed in your tracker.
+                </p>
+              </section>
             </>
           )}
         </div>
 
-        <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-          <div className="panel p-5">
-            <QuotePanel quote={quote} />
-            {step < 2 && (
-              <button
-                className="btn btn-primary mt-4 w-full !py-3"
-                onClick={() => (step === 0 ? setStep(1) : onPlace())}
-                disabled={quote.uniqueItems === 0 || busy}
-              >
-                {step === 0 ? `Continue to payment · ${inr(quote.total)}` : busy ? "Locking the kitchen run…" : `Pay ${inr(quote.total)} · authorise`}
-              </button>
-            )}
-            {step === 1 && (
-              <button className="btn btn-quiet mt-1 w-full !text-[11px]" onClick={() => setStep(0)}>
-                ← back to the run
-              </button>
-            )}
-            <p className="mt-2 text-center text-[9.5px] leading-relaxed text-[var(--color-faint)]">
-              Prototype · no money moves. The order, OTP and session are written to the database before this page changes, and
-              the receipt is emailed through Gmail SMTP to you and to the operator.
-            </p>
-          </div>
-
-          <div className="panel p-4">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--color-faint)]">Delivery</p>
-            <p className="mt-1.5 text-[12px] font-semibold">{DROP_POINTS.find((d) => d.id === dropPoint)?.name ?? DROP_POINTS[0].name}</p>
-            <p className="mt-0.5 text-[10.5px] text-[var(--color-soft)]">
-              {slot?.window} · {slot?.status === "late" ? "late add-on applies" : "cut-off open"}
-            </p>
-            <div className="mt-2 rounded-lg border border-white/8 bg-white/3 px-2.5 py-2">
-              <p className="text-[9.5px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Handover</p>
-              <p className="mt-0.5 text-[11px] text-[var(--color-soft)]">A 4-digit OTP is generated after payment. The rider types it to close the drop.</p>
-            </div>
-          </div>
-        </div>
+        <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">{summary}</div>
       </div>
+    </div>
+  );
+}
+
+function StepTitle({ n, title, hint, inline = false }: { n: string; title: string; hint: string; inline?: boolean }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white/8 text-[10px] font-bold text-white">{n}</span>
+      <div>
+        <p className="text-[12.5px] font-semibold">{title}</p>
+        <p className="text-[10px] text-[var(--color-faint)]">{hint}</p>
+      </div>
+    </div>
+  );
+}
+
+function Row({ k, v, tone }: { k: string; v: string; tone?: "mint" | "rose" }) {
+  return (
+    <div className="flex items-center justify-between py-0.5">
+      <span className="text-[var(--color-soft)]">{k}</span>
+      <span className={`tabular font-semibold ${tone === "mint" ? "text-[var(--color-mint)]" : tone === "rose" ? "text-[var(--color-rose)]" : ""}`}>{v}</span>
     </div>
   );
 }
 
 function Confirmation({ order, onTrack }: { order: PublicOrder; onTrack: () => void }) {
   return (
-    <div className="mx-auto w-full max-w-[760px] px-4 pb-24 pt-10 sm:px-6">
-      <div className="fade-up panel-hot relative overflow-hidden p-7 text-center">
+    <div className="mx-auto w-full max-w-[720px] px-4 pb-24 pt-8 sm:px-6">
+      <div className="fade-up panel-hot relative overflow-hidden p-6 text-center sm:p-8">
         <div className="pointer-events-none absolute inset-0 opacity-40 grid-bg" />
         <div className="relative">
-          <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[var(--color-mint)] text-[24px] text-[#04120c]">✓</span>
-          <p className="eyebrow mt-4">The run is locked</p>
-          <h1 className="display mt-2 text-[clamp(1.8rem,4vw,2.6rem)]">Paid once. One kitchen run.</h1>
-          <p className="mt-2 text-[12.5px] text-[var(--color-soft)]">
-            Order <span className="mono font-semibold text-white">{order.code}</span> · {order.itemCount} items · arriving{" "}
-            {clock(order.etaISO)}
+          <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-[var(--color-mint)] text-[22px] text-[#04120c]">✓</span>
+          <p className="eyebrow mt-3">The run is locked</p>
+          <h1 className="display mt-2 text-[clamp(1.6rem,4vw,2.2rem)]">Paid once. One kitchen run.</h1>
+          <p className="mt-2 text-[12px] text-[var(--color-soft)]">
+            Order <span className="mono font-semibold text-white">{order.code}</span> · {order.itemCount} items · arriving {clock(order.etaISO)}
           </p>
 
-          <div className="mx-auto mt-5 max-w-sm rounded-2xl border border-[var(--color-brand)]/40 bg-black/30 p-4">
+          <div className="mx-auto mt-4 max-w-xs rounded-2xl border border-[var(--color-brand)]/40 bg-black/30 p-4">
             <p className="text-[9.5px] uppercase tracking-[0.16em] text-[var(--color-faint)]">Handover OTP</p>
-            <p className="mt-1 text-[38px] font-bold tracking-[0.28em]">{order.handoverOtp}</p>
+            <p className="mt-1 text-[36px] font-bold tracking-[0.28em]">{order.handoverOtp}</p>
             <p className="text-[10px] text-[var(--color-soft)]">Read these 4 digits to your rider at the drop point.</p>
           </div>
 
-          <div className="mx-auto mt-4 grid max-w-md gap-2 sm:grid-cols-3">
+          <div className="mx-auto mt-3 grid max-w-md gap-2 sm:grid-cols-3">
             {[
               { k: "Paid", v: inr(order.total) },
               { k: "You saved", v: inr(order.saved) },
@@ -485,48 +552,21 @@ function Confirmation({ order, onTrack }: { order: PublicOrder; onTrack: () => v
             ].map((s) => (
               <div key={s.k} className="rounded-xl border border-white/10 bg-black/20 p-3">
                 <p className="text-[9.5px] uppercase tracking-[0.12em] text-[var(--color-faint)]">{s.k}</p>
-                <p className="tabular mt-0.5 text-[13.5px] font-bold">{s.v}</p>
+                <p className="tabular mt-0.5 text-[13px] font-bold">{s.v}</p>
               </div>
             ))}
           </div>
 
-          <div className="mx-auto mt-4 grid max-w-lg gap-2 text-left sm:grid-cols-2">
-            <div className="rounded-xl border border-white/8 bg-black/20 p-3">
-              <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Receipt</p>
-              <p className={`mt-1 text-[11px] ${order.emailStatus.ok ? "text-[var(--color-mint)]" : "text-[var(--color-rose)]"}`}>
-                {order.emailStatus.ok ? `Emailed to ${order.emailStatus.to}` : `Not sent: ${order.emailStatus.error ?? "email is not configured"}`}
-              </p>
-              <p className="mt-1 text-[9.5px] text-[var(--color-faint)]">A copy goes to the operator inbox, never the other way round.</p>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-black/20 p-3">
-              <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Privacy after ordering</p>
-              <p className="mt-1 text-[10.5px] leading-relaxed text-[var(--color-soft)]">
-                Your name, email and OTP are visible only to you, your assigned rider and the password-gated ops desk. Other
-                students only see that a batch is moving.
-              </p>
-            </div>
-          </div>
+          <p className={`mx-auto mt-3 max-w-md text-[11px] ${order.emailStatus.ok ? "text-[var(--color-mint)]" : "text-[var(--color-rose)]"}`}>
+            {order.emailStatus.ok
+              ? `Receipt and OTP emailed to ${order.emailStatus.to}`
+              : `Receipt not sent: ${order.emailStatus.error ?? "email is not configured"}`}
+          </p>
 
-          <div className="mx-auto mt-4 max-w-lg rounded-xl border border-white/8 bg-black/20 p-4 text-left">
-            <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">What happens next</p>
-            <ol className="mt-2 space-y-1.5 text-[10.5px] leading-relaxed text-[var(--color-soft)]">
-              <li><b className="text-white">1.</b> The kitchen batch stays open until the cut-off, then seals your dishes.</li>
-              <li><b className="text-white">2.</b> A partner claims the whole run; you get their name, vehicle and phone by email.</li>
-              <li><b className="text-white">3.</b> Watch the live map, distance and ETA, and chat with the rider in the tracker.</li>
-              <li><b className="text-white">4.</b> Read the 4-digit OTP at the drop point. The order closes only when the rider types it.</li>
-            </ol>
-          </div>
-
-          <div className="mt-6 flex flex-wrap justify-center gap-2">
-            <button onClick={onTrack} className="btn btn-primary">
-              Track the rider live →
-            </button>
-            <Link href="/account" className="btn btn-ghost">
-              My orders
-            </Link>
-            <Link href="/store" className="btn btn-quiet">
-              Order again
-            </Link>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <button onClick={onTrack} className="btn btn-primary">Track the rider live →</button>
+            <Link href="/account" className="btn btn-ghost">My orders</Link>
+            <Link href="/store" className="btn btn-quiet">Order again</Link>
           </div>
         </div>
       </div>

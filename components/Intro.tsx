@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 /**
- * A short, one-time brand intro (3.4s). It runs once per browser session, never
+ * A short, one-time brand intro (3.2s). It runs once per browser session, never
  * blocks interaction after it fades, and is skipped entirely for anyone who has
  * asked their device for reduced motion.
  */
@@ -18,7 +18,7 @@ export function Intro() {
     }
     const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     setPhase("playing");
-    const leave = setTimeout(() => setPhase("leaving"), reduce ? 600 : 2750);
+    const leave = setTimeout(() => setPhase("leaving"), reduce ? 600 : 2600);
     const done = setTimeout(() => {
       setPhase("idle");
       try {
@@ -26,7 +26,7 @@ export function Intro() {
       } catch {
         /* private mode */
       }
-    }, reduce ? 900 : 3400);
+    }, reduce ? 900 : 3250);
     return () => {
       clearTimeout(leave);
       clearTimeout(done);
@@ -38,15 +38,16 @@ export function Intro() {
   return (
     <div className={`intro-screen ${phase === "leaving" ? "is-leaving" : ""}`} aria-hidden="true">
       <div className="intro-glow" />
-      <div className="intro-mark">
-        <span className="intro-ring" />
-        <span className="intro-dot" />
+      <div className="intro-grid" />
+      <div className="intro-inner">
+        <p className="intro-kicker">Smart Campus Group Food Delivery Platform</p>
+        <p className="intro-name">
+          Swiggy <span>CampusCircle</span>
+        </p>
+        <div className="intro-rule" />
+        <p className="intro-tagline">One Kitchen Run Instead of Thirty Rider Trips.</p>
+        <p className="intro-foot">Chennai · timed campus runs · one rider, one counter</p>
       </div>
-      <p className="intro-name">
-        Swiggy <span>CampusCircle</span>
-      </p>
-      <p className="intro-title">Smart Campus Group Food Delivery Platform</p>
-      <p className="intro-tagline">One Kitchen Run Instead of Thirty Rider Trips.</p>
       <div className="intro-bar">
         <span />
       </div>

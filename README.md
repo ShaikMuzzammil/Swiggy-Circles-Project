@@ -29,7 +29,9 @@ All three read and write the **same Neon Postgres database**, so an OTP typed in
 - **Email** — Gmail SMTP through Nodemailer. Receipt, OTP, rider-assigned, on-the-way, delivered and welcome templates. **Every send is copied to `ADMIN_EMAIL`.**
 - **AI** — Google Gemini in all three apps: the customer copilot, the rider assistant and the admin operations analyst. Prices and counts are always sent as verified context; the model never invents a number.
 - **Real-time** — Server-Sent Events per screen. SSE scopes are enforced server-side: own orders, one order + token, partner's claimed run, or admin.
-- **OTP handover** — a 4-digit code generated on the server. Only the student sees it. The order closes only when the assigned rider types it correctly.
+- **OTP handover** — a 4-digit code generated on the server the moment an order is placed, emailed to the student and shown in their tracker. Only the assigned rider can type it, and only a correct code closes the drop.
+- **Payments** — one **universal UPI QR** at checkout, generated from `settings.upiId` (editable in `/admin → Settings`). The QR encodes the exact amount and an order note, so any UPI app can pay it, and the UTR is stored on the order for reconciliation. Students never pay each other.
+- **Partner accounts** — any rider can create an account (name, phone, zone, PIN) on `/delivery`; the three demo riders still work. `DELIVERY_PIN` always works as the fleet PIN, even when it is changed in the host dashboard after the partners were seeded.
 - **Live location** — the rider app streams GPS (or a simulated fallback); the customer sees straight-line distance, ETA and the route on the map.
 - **Atomic claiming** — the check and assignment happen in one transaction; a claimed run disappears for every other partner.
 - **Time limits** — a live clock in every header: IST time, kitchen cut-off countdown, dispatch, arrival, and the late fee once the window is sealed.
@@ -156,7 +158,7 @@ npm run typecheck  # tsc --noEmit
 
 ## Known limitations
 
-- Payment, Swiggy MCP and UPI are simulated; no live merchant credentials are used.
+- The UPI QR is a real NPCI deep link to the operator's UPI ID, but the prototype records the payment as simulated and does not verify it with a bank or PSP. Swiggy MCP is simulated; no live merchant credentials are used.
 - Email and AI need the keys above — they are intentionally not simulated.
 - GPS depends on browser permission; the rider app falls back to simulated pings.
 - The store is written for one app instance. Postgres keeps the data safe across redeploys; horizontally scaling to several instances would need row-level advisory locking around the batched commit.

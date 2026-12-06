@@ -147,7 +147,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen flex-col">
       <SetupStrip />
       <header className="sticky top-0 z-40 border-b border-white/8 bg-[#07070a]/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 w-full max-w-[1240px] items-center gap-3 px-4 sm:px-6">
+        <div className="mx-auto flex h-14 w-full max-w-[1240px] items-center gap-3 px-4 sm:px-6">
           <Link href="/" className="group flex shrink-0 items-center gap-2.5">
             <span className="relative grid h-8 w-8 place-items-center rounded-full gradient-brand shadow-[0_6px_18px_-6px_rgba(255,106,0,0.9)]">
               <span className="absolute h-[15px] w-[15px] rounded-full border-[2.5px] border-black/85" />
@@ -158,7 +158,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
 
-          <nav className="ml-3 hidden items-center gap-0.5 xl:flex">
+          <nav className="ml-2 hidden items-center gap-0.5 lg:flex">
             {NAV.map((l) => {
               const active = pathname === l.href || pathname.startsWith(l.href + "/");
               return (
@@ -208,14 +208,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden lg:block">
+            <span className="hidden 2xl:block">
               <RunClock compact />
             </span>
             <button
               onClick={() => setPalette(true)}
+              aria-label="Jump to a screen"
               className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/4 px-3 py-1.5 text-[11.5px] text-[var(--color-soft)] transition hover:border-white/20 hover:text-white sm:flex"
             >
-              <span>Jump to</span>
+              <span aria-hidden>⌕</span>
               <kbd className="mono rounded border border-white/15 bg-black/30 px-1.5 py-0.5 text-[9.5px]">⌘K</kbd>
             </button>
 
@@ -245,14 +246,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </Link>
             )}
 
-            <button className="btn btn-ghost !px-3 xl:hidden" onClick={() => setOpen((v) => !v)} aria-label="Menu">
+            <button className="btn btn-ghost !px-3 lg:hidden" onClick={() => setOpen((v) => !v)} aria-label="Menu">
               <span className="text-base">{open ? "✕" : "☰"}</span>
             </button>
           </div>
         </div>
 
         {open && (
-          <div className="border-t border-white/8 bg-[#0b0c11] px-4 py-3 xl:hidden">
+          <div className="border-t border-white/8 bg-[#0b0c11] px-4 py-3 lg:hidden">
             <div className="grid grid-cols-2 gap-1.5">
               {[...NAV, ...MORE].map((l) => (
                 <Link

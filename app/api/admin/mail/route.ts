@@ -26,6 +26,37 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: sent.ok, simulated: sent.simulated, error: sent.error, id: sent.id });
   }
 
+  // One message to every customer on the platform — the operator's broadcast.
+  if (body?.broadcast) {
+    const db = readDB();
+    const message =
+      String(body?.message ?? "").trim().slice(0, 400) ||
+      db.settings.announcement ||
+      "Campus runs are open. Pick a window at checkout and pay once with the campus UPI QR.";
+    const recipients = [
+      ...new Set(
+        [...db.users.map((u) => u.email), ...db.orders.filter((o) => !o.cancelledAt).map((o) => o.email)].filter((e) =>
+          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)
+        )
+      ),
+    ];
+    if (recipients.length === 0) return NextResponse.json({ error: "No customer emails yet." }, { status: 400 });
+    let sent = 0;
+    let failed = 0;
+    for (const to of recipients.slice(0, 300)) {
+      const r = await sendEmail("ops", to, {
+        title: "Campus run update",
+        detail: message,
+        dropPoint: "All campus counters",
+        orders: db.orders.filter((o) => !o.cancelledAt && !o.deliveredAt).length,
+        value: db.settings.opsPhone,
+      });
+      if (r.ok) sent += 1;
+      else failed += 1;
+    }
+    return NextResponse.json({ ok: true, sent, failed, total: recipients.length });
+  }
+
   // Compose a test email from any template.
   const to = String(body?.to ?? "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
