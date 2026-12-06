@@ -1,8 +1,8 @@
 {
-  "name": "swiggy-circles",
+  "name": "swiggy-campuscircle",
   "version": "1.0.0",
   "private": true,
-  "description": "Swiggy Circles - personal carts inside time-limited campus runs, with SQLite persistence, Gmail receipts, Gemini assistants, live tracking and OTP handover across three apps. Food for Thought 2.0 entry.",
+  "description": "Swiggy CampusCircle - Smart Campus Group Food Delivery Platform. One Kitchen Run Instead of Thirty Rider Trips: personal carts inside time-limited campus runs, Neon Postgres persistence, email accounts with password reset by link, Gmail receipts, Gemini assistants and OTP handover across three apps. Food for Thought 2.0 entry.",
   "engines": {
     "node": ">=22.5"
   },
@@ -16,6 +16,7 @@
     "leaflet": "^1.9.4",
     "next": "15.5.29",
     "nodemailer": "^6.10.1",
+    "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "19.1.1",
     "react-dom": "19.1.1"
@@ -28,6 +29,7 @@
     "@types/leaflet": "^1.9.23",
     "@types/node": "^22.15.0",
     "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

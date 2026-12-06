@@ -1,77 +1,94 @@
 # Verification — current build
 
-Date: 6 December 2026 · Next.js 15.5.29 · Node 24 · SQLite (real)
+Date: 6 December 2026 · Next.js 15.5.29 · Node 24 · **PostgreSQL 19** through the `pg` driver
+(the exact code path Neon uses) · outbound email captured by a local SMTP server.
 
 ## Commands
 
 | Command | Result |
 | --- | --- |
 | `npx tsc --noEmit` | exit 0 |
-| `npm run build` | compiled, all routes |
+| `npm run build` | compiled, 22 routes |
 | `npm run start` | listening on `0.0.0.0:3000` |
+| `bash tools/e2e.sh` | **31 checks, 0 failures** |
 | `unzip -tq` on both zips | no errors |
-
-## Pages (production server)
-
-`/` `/store` `/checkout` `/track` `/delivery` `/admin` `/setup` `/docs` `/login` `/copilot` → **200**
 
 ## Database
 
-`/api/health` reported:
+The app ran against a real PostgreSQL server with `DATABASE_URL` set, using the same
+batched transactional writer as Neon. On first boot it created every table and imported the existing
+local demo dataset exactly once (2 users, 9 orders, 13 receipts, 3 partners), recording
+`system · migrate` in the audit table.
 
 ```json
 "database": {
-  "backend": "sqlite",
-  "file": ".../data/circles.sqlite",
+  "backend": "postgres",
+  "host": "127.0.0.1",
+  "serverVersion": "PostgreSQL 19.0",
   "persistent": true,
   "tables": [
-    {"name":"users","rows":2},{"name":"sessions","rows":3},{"name":"orders","rows":8},
-    {"name":"partners","rows":3},{"name":"partner_sessions","rows":2},
-    {"name":"messages","rows":2},{"name":"mail","rows":6},{"name":"audit","rows":3}
+    {"name":"users","rows":2},{"name":"sessions","rows":3},{"name":"orders","rows":9},
+    {"name":"partners","rows":3},{"name":"partner_sessions","rows":2},{"name":"messages","rows":2},
+    {"name":"mail","rows":13},{"name":"password_resets","rows":0},{"name":"audit","rows":1}
   ],
-  "writeMs": 1
+  "writeMs": 15
 }
 ```
 
-The v4 `data/db.json` (2 users, 8 orders) migrated automatically on first boot; the audit table recorded
-`system · migrate`.
+## End-to-end checks (`tools/e2e.sh`)
 
-## End-to-end API checks (live server)
+### Accounts, sessions and password reset
 
 | Scenario | Expected | Observed |
 | --- | --- | --- |
-| `POST /api/auth` demo | 200 + session cookie | 200, `u_demo_arjun` |
-| `GET /api/auth` with cookie | same user after reload | 200, same user |
-| Place order (signed in) | 200, server-priced, OTP | 200, `CIR-MXC2612S-8JK`, OTP 8380 |
-| Email without keys | truthful failure, order still saved | `Email is not configured…` |
-| Partner sign-in | 200 + partner cookie | Karthik S., Chromepet |
-| Claim run `now` | atomic whole run | `{ok:true, claimed:3}` |
-| GPS ping | stored + distance/ETA | `distanceKm: 1.5, etaMins: 6` |
-| Notify student | attempt + audit | recorded, email error returned |
-| Stage `EN_ROUTE` | 200 | 200 |
-| Wrong OTP | rejected | 400 "Wrong OTP…" |
-| Correct OTP | delivered | 200, `deliveredAt` set |
-| Customer reads own order | delivered + rider name + 1.5 km | `DELIVERED · Karthik S. · 1.5 km` |
-| SSE `scope=mine` | own orders | frame received |
-| SSE foreign token | empty | `orders: []` |
-| Admin login | 200 + cookie | 200 |
-| Admin overview | tables, audit, stage counts | 8 tables, 3 audit rows, 5 stages |
-| AI without key | 503 with instruction | 503, `configured:false` |
-| Anonymous `/api/admin/overview` | 401 | 401 |
+| Sign up in browser A | 200 + session cookie + row in `users` | 200, session persisted on reload |
+| Sign in from browser B (separate cookie jar, same password) | 200 | 200 — this is the "wrong password / auto logout" bug, gone |
+| Wrong password | 401 with a specific message | 401 "Wrong password. Use Forgot password?…" |
+| Forgot password | 200, email delivered, token stored hashed | 200, `password_resets` row, admin copy sent |
+| Reset link | token valid, 64 hex chars, points at `APP_URL/reset-password` | valid, emailed link captured |
+| Reset in browser C | 200, signed in, new password active | 200, cookie set |
+| Browsers A and B afterwards | signed out | both `user: null` |
+| Old password | rejected | 401 |
+| New password in a fresh browser D | 200 | 200 |
+| Replaying the used link | rejected | 400 |
+
+### Orders, delivery and handover
+
+| Scenario | Expected | Observed |
+| --- | --- | --- |
+| Place order (signed in) | 200, server-priced, OTP stored | 200, `CC-MXC4DOW7-VNT` |
+| Receipt email | delivered to the student, copied to the operator | captured in the SMTP sink |
+| Customer reads own order | visible | visible |
+| Anonymous read | empty | empty |
+| Admin without cookie | 401 | 401 |
+| Admin login + overview | 200 with table counts, audit | 200, live counts |
+| Partner phone + PIN login | 200 | 200 |
+| Claim the whole run | 200, atomic | 200 |
+| Rider stage `EN_ROUTE` | 200 | 200 |
+| Wrong OTP | 400 | 400 |
+| Correct OTP read from Postgres | delivered | 200 |
+| Customer stage afterwards | `DELIVERED` | `DELIVERED` on the same row |
+| Audit trail | append-only rows | 36 rows across sign-ins, orders, claims, stages, OTP |
 
 ## Interconnection verified
 
-- Partner OTP verification flips the customer order to `DELIVERED` on the same database read.
-- Claiming writes the rider's name, vehicle and phone onto every order in the run, which the customer
-  tracker and the `assigned` email use.
-- Admin audit receives `sign-in`, `order`, `claim-run`, `stage`, `otp-verified`, `otp-failed` rows.
-- Admin stage counts match the Orders tab categories.
+- The OTP the rider types is read from the same Postgres row the customer tracker renders; the
+  delivered state appears on the customer side without a reload of server state.
+- Claiming writes the rider's name, vehicle and phone onto every order in the run, so the customer
+  tracker and the `assigned` email use live data.
+- New accounts are usable immediately from a different browser and after a server restart, because
+  sessions are rows, not cookies with in-memory state.
 
-## Not verified (needs credentials/hardware)
+## Not verified in this environment
 
-- A real Gmail send and a real Gemini answer: both require `EMAIL_USER`/`EMAIL_PASS` and
-  `GEMINI_API_KEY`, which are not present in this build environment. The missing-key path was verified
-  end to end (clear error, 503 for AI, every screen flags it).
-- Real UPI settlement, live Swiggy MCP/OAuth.
-- Physical GPS permission prompts on iOS/Android; the browser fallback was exercised.
-- PowerPoint rendering: the deck was generated with python-pptx and reviewed via the project previewer.
+- **Neon itself**: no `DATABASE_URL` for a Neon project was provided, so the run used a local
+  PostgreSQL 19 instance over the identical `pg` code path (`DATABASE_URL`, TLS enabled automatically
+  for non-loopback hosts). Add the Neon string and `/api/health` should report `neon-postgres`.
+- **A real Gmail delivery to a real inbox**: outbound mail was captured by a local SMTP server. The
+  same Nodemailer transport, templates and admin copy were exercised; only the final hop to Google
+  was not.
+- **A real Gemini answer**: `GEMINI_API_KEY` is not present here, so `/api/ai` returns its documented
+  503 with instructions instead of an answer.
+- Real UPI settlement, live Swiggy MCP/OAuth, physical GPS permission prompts.
+- Visual rendering of the 3.4-second intro was not screenshotted in this environment; it is CSS-only,
+  runs once per session and is disabled under `prefers-reduced-motion`.

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { cookieSecure } from "./auth";
-import { readDB, writeDB, writeDBAsync } from "./db";
+import { dbReady, readDB, writeDBAsync } from "./db";
 import type { DeliveryPartner } from "./types";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -20,7 +20,7 @@ export function hashPin(pin: string, salt: string) {
 }
 
 export function partnerPin() {
-  return process.env.DELIVERY_PIN || "rider123";
+  return (process.env.DELIVERY_PIN ?? "").trim() || "rider123";
 }
 
 export function publicPartner(p: DeliveryPartner) {
@@ -84,11 +84,11 @@ const SEED_PARTNERS: Omit<DeliveryPartner, "salt" | "hash" | "createdAt">[] = [
 ];
 
 /** Seeds the demo fleet once. Safe to call on every request. */
-export function ensurePartners() {
+export async function ensurePartners() {
   const db = readDB();
   if (db.partners.length > 0) return;
   const pin = partnerPin();
-  writeDB((d) => {
+  await writeDBAsync((d) => {
     for (const p of SEED_PARTNERS) {
       if (d.partners.some((x) => x.id === p.id)) continue;
       const salt = crypto.randomBytes(8).toString("hex");
@@ -102,13 +102,13 @@ export function ensurePartners() {
   });
 }
 
-export function verifyPartner(phoneRaw: string, pin: string) {
-  ensurePartners();
+export async function verifyPartner(phoneRaw: string, pin: string) {
+  await ensurePartners();
   const phone = phoneRaw.replace(/\D/g, "").slice(-10);
   const db = readDB();
   const partner = db.partners.find((p) => p.phone.replace(/\D/g, "").slice(-10) === phone);
   if (!partner) return { error: "No partner account with that phone." as const };
-  if (hashPin(pin, partner.salt) !== partner.hash) return { error: "Wrong PIN." as const };
+  if (hashPin(pin.trim(), partner.salt) !== partner.hash) return { error: "Wrong PIN." as const };
   return { partner };
 }
 
@@ -139,7 +139,8 @@ export async function clearPartnerCookie() {
 }
 
 export async function getSessionPartner() {
-  ensurePartners();
+  await dbReady();
+  await ensurePartners();
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;

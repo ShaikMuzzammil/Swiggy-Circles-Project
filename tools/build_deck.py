@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Swiggy Circles — 5-slide pitch deck (direct-payment, timed-run release).
+Swiggy CampusCircle — 5-slide pitch deck (direct-payment, timed-run release).
 
 Five competition sections, dark editorial styling, real food photography.
 Every number matches the product:
@@ -10,7 +10,7 @@ Every number matches the product:
   · 620 meals/day campus model, 8 orders per rider run
 
 Run:  python3 tools/build_deck.py
-Out:  deliverables/Swiggy-Circles-Pitch-Deck.pptx
+Out:  deliverables/Swiggy-CampusCircle-Pitch-Deck.pptx
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "deliverables", "Swiggy-Circles-Pitch-Deck.pptx")
+OUT = os.path.join(ROOT, "deliverables", "Swiggy-CampusCircle-Pitch-Deck.pptx")
 FOOD = os.path.join(ROOT, "public", "food")
 
 # ─── palette ────────────────────────────────────────────────────────────────
@@ -160,7 +160,7 @@ def photo_cover(slide, path, x, y, w, h, border=LINE):
 
 
 def chrome(slide, num, section):
-    eyebrow(slide, "SWIGGY CIRCLES · FOOD FOR THOUGHT 2.0", M, 0.3, SOFT, 8.5)
+    eyebrow(slide, "SWIGGY CAMPUSCIRCLE · SMART CAMPUS GROUP FOOD DELIVERY PLATFORM", M, 0.3, SOFT, 8.5)
     text(slide, 11.1, 0.3, 1.6, 0.2, f"{num:02d} / 05", 8, FAINT, MONO, False, PP_ALIGN.RIGHT, track=80)
     hline(slide, M, 7.12, W - 2 * M, LINE, 0.8)
     text(slide, M, 7.2, 7.2, 0.18, "INDEPENDENT STUDENT ENTRY · NOT AFFILIATED WITH SWIGGY · PRIVATE PREVIEW ONLY", 6.2, FAINT, SANS, False, track=40)
@@ -233,8 +233,8 @@ def slide_insight(prs):
 
     rect(s, M, 6.6, 6.55, 0.34, RGBColor(0x1E, 0x13, 0x07), RGBColor(0x4A, 0x2C, 0x0C), radius=0.35)
     text(s, M + 0.16, 6.68, 6.2, 0.2,
-         "THE WEDGE   Make the run the unit: one kitchen pass, one rider, one payment per student.",
-         7.4, RGBColor(0xFF, 0xC2, 0x8C), SANS, True)
+         "ONE KITCHEN RUN INSTEAD OF THIRTY RIDER TRIPS · one pass, one rider, one payment per student.",
+         7.2, RGBColor(0xFF, 0xC2, 0x8C), SANS, True)
 
     notes(s, "Open with the behaviour, not the product. This campus has 4,800 students, 2,100 of them in hostels, " \
              "and they already order together — in WhatsApp, on one person's card. We surveyed 214 students across " \
@@ -390,10 +390,12 @@ def slide_journey(prs):
              "disappears for every other partner — the claim is atomic on the server. They can share GPS, advance " \
              "their own orders, message each student and type the OTP at the counter. The admin console is a " \
              "password-gated control room: every order, the fleet, every message, the email outbox, customer " \
-             "accounts, the late fee, the pause switch and CSV exports. Every action is a row in a real SQLite " \
-             "database, every receipt and rider alert is a real Gmail send copied to the operator, and the copilot, " \
-             "rider assistant and admin analyst all run on Gemini with verified numbers. One backend, one pricing " \
-             "engine, one SSE stream — an OTP typed by the rider appears in the student's tracker within a second.")
+             "accounts, the late fee, the pause switch and CSV exports. Every action is a row in a real Neon " \
+             "Postgres database, every receipt and rider alert is a real Gmail send copied to the operator, and the " \
+             "copilot, rider assistant and admin analyst all run on Gemini with verified numbers. Accounts are " \
+             "email-and-password with a salted scrypt hash, sessions are database rows so another browser works, and " \
+             "a forgotten password is reset by a single-use emailed link. One backend, one pricing engine, one SSE " \
+             "stream — an OTP typed by the rider appears in the student's tracker within a second.")
 
 
 # ─── slide 4 · business impact ──────────────────────────────────────────────

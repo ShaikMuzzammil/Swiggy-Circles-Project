@@ -21,7 +21,9 @@ export type EmailKind =
   | "welcome"
   | "paid"
   | "assigned"
-  | "onway";
+  | "onway"
+  | "reset"
+  | "resetdone";
 
 export interface SendResult {
   ok: boolean;
@@ -46,7 +48,7 @@ export function emailProviderInfo() {
     host: env.host,
     port: env.port,
     configured: Boolean(env.user && env.pass),
-    from: env.from || (env.user ? `Swiggy Circles <${env.user}>` : ""),
+    from: env.from || (env.user ? `Swiggy CampusCircle <${env.user}>` : ""),
     replyTo: process.env.EMAIL_REPLY_TO || null,
     adminCopy: env.admin || null,
     mode: env.user && env.pass ? "live" : "not-configured",
@@ -87,7 +89,7 @@ function shell(title: string, preheader: string, body: string) {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border:1px solid ${BRAND.line};border-radius:20px;overflow:hidden">
         <tr><td style="padding:22px 26px;border-bottom:1px solid ${BRAND.line}">
           <span style="display:inline-block;width:26px;height:26px;border-radius:50%;background:${BRAND.orange};vertical-align:middle"></span>
-          <span style="font-size:15px;font-weight:700;letter-spacing:-0.2px;margin-left:8px;vertical-align:middle">Swiggy <span style="color:${BRAND.orange}">Circles</span></span>
+          <span style="font-size:15px;font-weight:700;letter-spacing:-0.2px;margin-left:8px;vertical-align:middle">Swiggy <span style="color:${BRAND.orange}">CampusCircle</span></span>
           <span style="float:right;font-size:11px;color:${BRAND.soft};padding-top:6px;letter-spacing:0.08em;text-transform:uppercase">Campus batch run</span>
         </td></tr>
         <tr><td style="padding:26px">
@@ -95,10 +97,10 @@ function shell(title: string, preheader: string, body: string) {
           ${body}
         </td></tr>
         <tr><td style="padding:18px 26px;background:${BRAND.paper};border-top:1px solid ${BRAND.line};font-size:11px;line-height:1.6;color:${BRAND.soft}">
-          You are getting this because you placed a campus run order. This is a student prototype for Swiggy Food for Thought 2.0 — not a Swiggy production system, and no real payment has been taken.
+          You are getting this because you have a Swiggy CampusCircle account or placed a campus run order. This is a student prototype for Swiggy Food for Thought 2.0 — not a Swiggy production system, and no real payment has been taken.
         </td></tr>
       </table>
-      <div style="max-width:560px;margin:14px auto 0;font-size:11px;color:#A0907F;text-align:center">Swiggy Circles · prototype build · Chennai</div>
+      <div style="max-width:560px;margin:14px auto 0;font-size:11px;color:#A0907F;text-align:center">Swiggy CampusCircle · one kitchen run instead of thirty rider trips · Chennai</div>
     </td></tr>
   </table></body></html>`;
 }
@@ -136,7 +138,7 @@ const templates: Record<EmailKind, (p: any) => { subject: string; html: string }
     ),
   }),
   invite: (p) => ({
-    subject: `${p.inviter} added you to "${p.circleName}" on Swiggy Circles`,
+    subject: `${p.inviter} added you to "${p.circleName}" on Swiggy CampusCircle`,
     html: shell(
       "You're in the circle",
       `${p.circleName} is ordering at ${p.cutoff}. Join with code ${p.joinCode}.`,
@@ -184,7 +186,7 @@ const templates: Record<EmailKind, (p: any) => { subject: string; html: string }
     ),
   }),
   welcome: (p) => ({
-    subject: `Welcome to Swiggy Circles, ${String(p.name || "student").split(" ")[0]}`,
+    subject: `Welcome to Swiggy CampusCircle, ${String(p.name || "student").split(" ")[0]}`,
     html: shell(
       "Your campus runs start now",
       `Pick a run, pay once, track the rider live.`,
@@ -250,6 +252,34 @@ const templates: Record<EmailKind, (p: any) => { subject: string; html: string }
       <p style="margin:0;font-size:13px;color:${BRAND.soft}">Drop point: ${p.dropPoint}. The order closes only when the rider types your OTP.</p>`
     ),
   }),
+  reset: (p) => ({
+    subject: "Set a new CampusCircle password",
+    html: shell(
+      "Reset your password",
+      `Use this one-time link within ${p.expiresMins ?? 30} minutes to set a new password.`,
+      `<p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:${BRAND.soft}">
+        Hi ${String(p.name || "there").split(" ")[0]}, we got a request to reset the password for <b>${p.email ?? "your account"}</b>.
+        This link works once, in any browser, and expires in <b>${p.expiresMins ?? 30} minutes</b>.
+      </p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:6px 0 4px">
+        <a href="${p.link}" style="display:inline-block;background:${BRAND.orange};color:#1a0f05;text-decoration:none;font-weight:700;font-size:14px;padding:13px 26px;border-radius:999px">Set a new password</a>
+      </td></tr></table>
+      <p style="margin:18px 0 8px;font-size:12px;color:${BRAND.soft}">Button not working? Paste this link into your browser:</p>
+      <p style="margin:0;font-size:12px;word-break:break-all;color:${BRAND.ink}">${p.link}</p>
+      <p style="margin:18px 0 0;font-size:12px;color:${BRAND.soft}">If you did not ask for this, ignore the email — your current password keeps working. Nobody can use this link after it expires.</p>`
+    ),
+  }),
+  resetdone: (p) => ({
+    subject: "Your CampusCircle password was changed",
+    html: shell(
+      "Password updated",
+      "Your new password is active and every other session was signed out.",
+      `<p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:${BRAND.soft}">
+        The password for <b>${p.email ?? "your account"}</b> was just changed from a reset link. Every other device was signed out.
+      </p>
+      <p style="margin:0;font-size:13px;color:${BRAND.soft}">If this was not you, reset the password again immediately and tell campus ops.</p>`
+    ),
+  }),
 };
 
 export function renderEmail(kind: EmailKind, payload: any) {
@@ -259,8 +289,8 @@ export function renderEmail(kind: EmailKind, payload: any) {
 async function recordMail(to: string, subject: string, html: string, kind: string, result: SendResult, orderId?: string) {
   try {
     // Imported lazily so this module stays usable outside a request (scripts).
-    const { writeDB } = await import("./db");
-    writeDB((db) => {
+    const { writeDBAsync } = await import("./db");
+    await writeDBAsync((db) => {
       db.mail.unshift({
         id: `mail_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         to,
@@ -342,7 +372,7 @@ async function deliver(subject: string, html: string, to: string): Promise<SendR
   }
   try {
     const info = await sender.sendMail({
-      from: env.from || `"Swiggy Circles" <${env.user}>`,
+    from: env.from || (env.user ? `Swiggy CampusCircle <${env.user}>` : ""),
       to,
       subject,
       html,

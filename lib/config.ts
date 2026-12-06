@@ -38,7 +38,7 @@ export function configStatus() {
       steps: [
         "Create a dedicated Gmail account (example: circles.mail@gmail.com). Never use a personal banking inbox.",
         "Google Account → Security → turn on 2-Step Verification.",
-        "Open https://myaccount.google.com/apppasswords and create an app password named 'Swiggy Circles'.",
+        "Open https://myaccount.google.com/apppasswords and create an app password named 'Swiggy CampusCircle'.",
         "Copy the 16-character password (spaces removed) into EMAIL_PASS.",
       ],
     },
@@ -68,6 +68,21 @@ export function configStatus() {
         "Open Google AI Studio → Get API key → Create API key.",
         "Copy the key into GEMINI_API_KEY.",
         "Optional: set GEMINI_MODEL (default gemini-2.5-flash).",
+      ],
+    },
+    {
+      key: "DATABASE_URL",
+      label: "Neon Postgres connection string",
+      group: "apps",
+      powers: "Every account, order, session, receipt and reset token — the single source of truth all three apps share",
+      set: Boolean((process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? "").trim()),
+      secret: true,
+      where: "https://console.neon.tech/app/projects",
+      steps: [
+        "Create a project at console.neon.tech (free tier is enough) and open Dashboard → Connect.",
+        "Copy the pooled connection string; it looks like postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require",
+        "Paste it as DATABASE_URL in .env.local (or your host's environment) and restart.",
+        "Tables are created automatically on first boot; existing local demo data is imported once.",
       ],
     },
     {
@@ -134,10 +149,15 @@ export function configStatus() {
     emailConfigured: has("EMAIL_USER") && has("EMAIL_PASS"),
     aiConfigured: has("GEMINI_API_KEY"),
     sessionSecret: has("SESSION_SECRET") ? "set" : "missing",
-    backend: "sqlite",
+    backend: (() => {
+      const url = (process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? process.env.NEON_DATABASE_URL ?? "").trim();
+      if (!url) return "local-sqlite";
+      return /neon\.tech|neon\.build|neon\.com/i.test(url) ? "neon-postgres" : "postgres";
+    })(),
     summary: missing.length === 0
       ? "Every required key is set. Live email, live AI and signed sessions are on."
       : `${missing.length} required key${missing.length === 1 ? "" : "s"} missing: ${missing.join(", ")}.`,
+    databaseConfigured: Boolean((process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? "").trim()),
   };
 }
 

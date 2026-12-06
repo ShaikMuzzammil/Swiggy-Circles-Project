@@ -122,7 +122,7 @@ If the network fails, the seeded live orders keep the tracker, partner pool and 
 
 **"Regulatory / Swiggy approval?"** Private preview only. Nothing is published publicly without written approval; no Swiggy asset is used beyond concept framing.
 
-**"What did you actually build?"** Three apps — customer, partner, admin — on one Next.js backend: scrypt auth, durable SQLite sessions, SSE, real Gmail SMTP receipts and OTPs copied to the operator, Gemini in all three portals, live GPS with distance/ETA, an append-only audit table, 72 dishes, checkout, maps, chat, CSV exports.
+**"What did you actually build?"** Three apps — customer, partner, admin — on one Next.js backend: scrypt accounts with emailed password reset, Neon Postgres sessions that work across browsers, SSE, real Gmail SMTP receipts and OTPs copied to the operator, Gemini in all three portals, live GPS with distance/ETA, an append-only audit table, 72 dishes, checkout, maps, chat, CSV exports.
 
 **"What is not real?"** Payments and the Swiggy MCP session are simulated. Email and Gemini are real and require the keys listed on `/setup` — there is no silent simulation; a missing key is shown in every header. GPS falls back to simulated pings only when the browser blocks location.
 

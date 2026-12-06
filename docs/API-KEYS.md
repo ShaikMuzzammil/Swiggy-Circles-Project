@@ -16,7 +16,7 @@ Every message is also copied to `ADMIN_EMAIL`, so the operator's inbox sees exac
    Do not use a personal or banking inbox.
 2. Open **Google Account → Security** and turn on **2-Step Verification**.
 3. Open <https://myaccount.google.com/apppasswords>.
-   - App name: `Swiggy Circles`
+   - App name: `Swiggy CampusCircle`
    - Google shows a 16-character password like `abcd efgh ijkl mnop`.
 4. Copy it **without spaces**.
 5. Set in `.env.local` (or the host's environment panel):
@@ -25,7 +25,7 @@ Every message is also copied to `ADMIN_EMAIL`, so the operator's inbox sees exac
 EMAIL_USER=circles.mail@gmail.com
 EMAIL_PASS=abcdefghijklmnop
 ADMIN_EMAIL=you@gmail.com      # where the copy goes; defaults to EMAIL_USER
-EMAIL_FROM="Swiggy Circles <circles.mail@gmail.com>"   # optional
+EMAIL_FROM="Swiggy CampusCircle <circles.mail@gmail.com>"   # optional
 ```
 
 6. Restart the server. Open `/admin → Setup → Send test email`.
@@ -84,14 +84,25 @@ DELIVERY_PIN=a-pin-for-riders
 
 ---
 
-## 5 · Database
+## 5 · Database — Neon Postgres
 
-Nothing to install. `lib/db.ts` creates `data/circles.sqlite` using Node's built-in `node:sqlite`
-and commits every write before the HTTP response. Requires **Node 22.5+**.
+1. <https://console.neon.tech> → **New project** (free tier is enough). Pick the region closest to you.
+2. Dashboard → **Connect** → copy the **pooled** connection string. It looks like
+   `postgresql://user:password@ep-xxxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`.
+3. Paste it as `DATABASE_URL` in `.env.local` (or your host's environment) and restart.
 
-- Keep the `data/` directory on a persistent volume in Docker.
-- On a read-only filesystem set `SC_DB_DIR` to a writable path.
-- Existing `data/db.json` from v4 is migrated automatically on first boot (users and orders preserved).
+On first boot the app creates every table (`users`, `sessions`, `orders`, `partners`,
+`partner_sessions`, `messages`, `mail`, `password_resets`, `audit`, `settings`, `meta`) and, if the
+database is empty, imports an existing local `data/circles.sqlite` / `data/db.json` once so the demo
+keeps its history.
+
+- Sessions, reset links and orders live in Postgres, so signing in from another browser or after a
+  redeploy works. Nothing is stored in `localStorage` for authentication.
+- Writes are transactional and serialised: two people ordering at the same second do not overwrite
+  each other.
+- Without `DATABASE_URL` the app falls back to a local SQLite file and `/setup` says so — that is a
+  laptop mode, not a deployment.
+- Neon free tier sleeps when idle; the first request after a pause takes about a second.
 
 ---
 
@@ -104,7 +115,7 @@ curl -s http://localhost:3000/api/health | python3 -m json.tool
 Look for:
 
 ```json
-"database": { "backend": "sqlite", "persistent": true, "tables": [ ... ] },
+"database": { "backend": "neon-postgres", "persistent": true, "tables": [ ... ] },
 "email":    { "configured": true, "mode": "live", "adminCopy": "you@gmail.com" },
 "ai":       { "configured": true, "mode": "live", "model": "gemini-2.5-flash" },
 "config":   { "ready": true, "missing": [] }

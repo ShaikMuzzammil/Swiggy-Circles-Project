@@ -6,7 +6,7 @@ import { dbReady } from "@/lib/db";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export const metadata = { title: "Admin · Swiggy Circles" };
+export const metadata = { title: "Admin · Swiggy CampusCircle" };
 
 export default async function AdminPage() {
   await dbReady();

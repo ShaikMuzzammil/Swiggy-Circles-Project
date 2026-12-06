@@ -1,4 +1,4 @@
-// Domain types for the Swiggy Circles prototype.
+// Domain types for the Swiggy CampusCircle prototype.
 //
 // Three apps, one domain:
 //   • customer  — a personal cart placed into a time-limited campus run

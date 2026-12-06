@@ -1,7 +1,9 @@
-# Swiggy Circles
+# Swiggy CampusCircle
 
-**One kitchen run instead of thirty rider trips.**
-An independent student entry for **Swiggy Food for Thought 2.0** — three working apps, one database, live email, live AI and OTP-verified handover.
+**Smart Campus Group Food Delivery Platform**
+
+**One Kitchen Run Instead of Thirty Rider Trips.**
+An independent student entry for **Swiggy Food for Thought 2.0** — three working apps, one Neon Postgres database, email-verified accounts with password reset, live email, live AI and OTP-verified handover.
 
 > Not affiliated with, endorsed by, or deployed for Swiggy. No real payment is taken. Publish only as a private preview pending Swiggy's written approval.
 
@@ -15,13 +17,14 @@ An independent student entry for **Swiggy Food for Thought 2.0** — three worki
 | **Partner** | `/delivery` | Riders | Separate sign-in, atomic run claiming, GPS sharing, stage updates, per-drop distance/ETA, student notifications, OTP handover, earnings, AI assistant |
 | **God-mode admin** | `/admin` | Campus ops | Password-gated: every order by category, assign/advance/cancel, fleet, messages, outbox, customers, pricing rules, pause switch, audit log, AI analyst, setup checklist, exports |
 
-All three read and write the **same SQLite database**, so an OTP typed in the partner app appears in the customer tracker within a second, and every action lands in the admin audit table.
+All three read and write the **same Neon Postgres database**, so an OTP typed in the partner app appears in the customer tracker within a second, an account created on a phone signs in on a laptop, and every action lands in the admin audit table.
 
 ---
 
 ## What actually works (not mocked)
 
-- **Database** — a real SQLite database (`data/circles.sqlite`) with separate tables: `users`, `sessions`, `orders`, `partners`, `partner_sessions`, `messages`, `mail`, `audit`, `settings`, `meta`. Writes are committed **before** the response is sent. v4 JSON data migrates automatically on first boot.
+- **Database** — **Neon Postgres** is the source of truth, with one real table per entity: `users`, `sessions`, `orders`, `partners`, `partner_sessions`, `messages`, `mail`, `password_resets`, `audit`, `settings`, `meta`. Writes are transactional and committed **before** the response is sent; each write reloads the latest snapshot so simultaneous orders merge instead of clobbering. The schema is created on first boot and an existing local dataset is imported once.
+- **Accounts** — sign-up, sign-in and **password reset by emailed one-time link**. A reset works in any browser, expires in 30 minutes, is single-use, and signs out every other device. Sessions are database rows, never `localStorage`, so a different browser can always sign in with the same email and password.
 - **Sessions** — HTTP-only cookie backed by a DB row, 30 days, `Secure` only when the request really is HTTPS (this is what used to log people out on an HTTP preview).
 - **Email** — Gmail SMTP through Nodemailer. Receipt, OTP, rider-assigned, on-the-way, delivered and welcome templates. **Every send is copied to `ADMIN_EMAIL`.**
 - **AI** — Google Gemini in all three apps: the customer copilot, the rider assistant and the admin operations analyst. Prices and counts are always sent as verified context; the model never invents a number.
@@ -43,14 +46,22 @@ npm run build
 npm run start                  # http://localhost:3000
 ```
 
+### Neon Postgres in four steps
+
+1. <https://console.neon.tech> → **New project** (free tier is enough).
+2. Dashboard → **Connect** → copy the **pooled** connection string.
+3. Put it in `.env.local` as `DATABASE_URL` (it ends with `?sslmode=require`).
+4. Restart. Tables are created automatically and any existing local demo data is imported once.
+
 Then open **`/setup`** — it reads `/api/health` and lists every key that is still missing, with the exact steps.
 
-**Node 22.5+** is required for the built-in `node:sqlite` module. On an older runtime the app falls back to the JSON store and says so on `/setup`.
+**Postgres is required for a real deployment.** Without `DATABASE_URL` the app still runs on a local SQLite file (Node 22.5+) so you can click through it offline, and `/setup` labels the database as a local fallback.
 
 ### Required environment
 
 | Key | Powers |
 | --- | --- |
+| `DATABASE_URL` | Neon Postgres connection string — accounts, orders, sessions, receipts, reset tokens |
 | `EMAIL_USER` | Gmail sender address (dedicated account) |
 | `EMAIL_PASS` | Gmail **app password** (16 characters) |
 | `GEMINI_API_KEY` | Copilot, rider assistant, admin analyst |
@@ -68,6 +79,11 @@ There is no simulation mode for these: if a key is missing, that feature is off 
 | Customer | `arjun@campus.edu` / `circles123` (or the demo button) |
 | Partner | `9000041122` / `DELIVERY_PIN` (also `…23`, `…24`) |
 | Admin | `ADMIN_PASSWORD` |
+
+Password reset: open **`/login` → Forgot password?**, enter the account email, and the link in the email
+opens `/reset-password?token=…`. The link is single-use, expires in 30 minutes and works in any browser.
+`APP_URL` must be the public origin (for example `https://your-app.example.com`) so the emailed link
+points at the deployed site.
 
 ---
 
@@ -118,7 +134,8 @@ There is no simulation mode for these: if a key is missing, that feature is off 
 ```
 app/                 routes: customer, /delivery, /admin, /setup, APIs
 components/          Shell, RunClock, AiPanel, AdminConsole, cart, maps…
-lib/db.ts            SQLite store + schema + audit + migration
+lib/db.ts            Neon Postgres store (schema, transactions, audit) + local fallback
+lib/db-local.ts      SQLite/JSON fallback used only without DATABASE_URL
 lib/config.ts        required keys, steps, status
 lib/email.ts         Gmail SMTP + templates + admin copy
 lib/ai.ts            Gemini client + per-portal prompts
@@ -142,7 +159,7 @@ npm run typecheck  # tsc --noEmit
 - Payment, Swiggy MCP and UPI are simulated; no live merchant credentials are used.
 - Email and AI need the keys above — they are intentionally not simulated.
 - GPS depends on browser permission; the rider app falls back to simulated pings.
-- SQLite is single-node. For a multi-instance deployment, move `lib/db.ts` to a hosted Postgres (the schema is plain SQL).
+- The store is written for one app instance. Postgres keeps the data safe across redeploys; horizontally scaling to several instances would need row-level advisory locking around the batched commit.
 
 ## Credits
 

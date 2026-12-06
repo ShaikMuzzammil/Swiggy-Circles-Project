@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   await dbReady();
-  ensureSeedOrders();
+  await ensureSeedOrders();
   const { id } = await ctx.params;
   const url = new URL(req.url);
   const token = url.searchParams.get("token");

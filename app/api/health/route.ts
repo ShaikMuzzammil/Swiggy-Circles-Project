@@ -15,11 +15,12 @@ export const runtime = "nodejs";
 export async function GET() {
   await dbReady();
   const config = configStatus();
+  const [database, counts] = await Promise.all([dbStatus(), dbCounts()]);
   return NextResponse.json(
     {
       at: new Date().toISOString(),
       ok: config.ready,
-      database: { ...dbStatus(), backend: dbBackend(), counts: dbCounts() },
+      database: { ...database, backend: dbBackend(), counts },
       email: emailProviderInfo(),
       ai: aiInfo(),
       config,

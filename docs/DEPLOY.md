@@ -1,4 +1,4 @@
-# Deploying Swiggy Circles
+# Deploying Swiggy CampusCircle
 
 From a clean clone to three working apps: customer, partner, admin. About 20 minutes.
 
@@ -12,8 +12,8 @@ From a clean clone to three working apps: customer, partner, admin. About 20 min
 
 | Component | Requirement |
 | --- | --- |
-| Next.js 15 app (App Router, React 19) | **Node 22.5+** (needs `node:sqlite`) |
-| Database | Built in: SQLite at `data/circles.sqlite`, created on first boot |
+| Next.js 15 app (App Router, React 19) | **Node 20+** (Node 22.5+ if you run without Postgres) |
+| Database | **Neon Postgres** — `DATABASE_URL`, tables created on first boot |
 | Email | Gmail SMTP + app password → `EMAIL_USER`, `EMAIL_PASS` |
 | AI | Google Gemini → `GEMINI_API_KEY` |
 | Maps | Leaflet tiles, canvas fallback |
@@ -28,8 +28,9 @@ One deployment serves `/`, `/delivery` and `/admin`; they share one database.
 ```bash
 npm ci
 cp .env.example .env.local
-# fill EMAIL_USER, EMAIL_PASS, GEMINI_API_KEY, SESSION_SECRET,
-#      ADMIN_PASSWORD, DELIVERY_PIN, ADMIN_EMAIL
+# fill DATABASE_URL (Neon pooled string), EMAIL_USER, EMAIL_PASS,
+#      GEMINI_API_KEY, SESSION_SECRET, ADMIN_PASSWORD, DELIVERY_PIN, ADMIN_EMAIL
+# APP_URL must be the public origin so emailed reset links point at this site.
 npm run build
 npm run start
 ```
@@ -38,8 +39,9 @@ Open <http://localhost:3000/setup>. Every row must be green before you continue.
 
 ### Walk this checklist
 
-- [ ] `/setup` shows SQLite `persistent: true`, table row counts, email **live**, AI **live**.
-- [ ] Sign in (`arjun@campus.edu` / `circles123`). Reload — you stay signed in.
+- [ ] `/setup` shows `neon-postgres`, table row counts, email **live**, AI **live**.
+- [ ] Sign in (`arjun@campus.edu` / `circles123`). Reload — you stay signed in. Open a second browser and sign in with the same account.
+- [ ] Sign up a new account, sign out, then use **Forgot password** → the emailed link opens `/reset-password` and sets a new password.
 - [ ] Place an order. The confirmation shows the OTP, the receipt address and the privacy note.
 - [ ] The receipt arrives in the student inbox **and** a `[Circles admin]` copy arrives in `ADMIN_EMAIL`.
 - [ ] `/track` shows the live distance in km and ETA in minutes.
@@ -64,7 +66,8 @@ Open <http://localhost:3000/setup>. Every row must be green before you continue.
 | `ADMIN_PASSWORD` | ✅ | No default exists; unset = console locked |
 | `DELIVERY_PIN` | ✅ | Rider PIN |
 | `APP_URL` | – | `https://your-host` so cookies are marked Secure |
-| `SC_DB_DIR` | – | Where `circles.sqlite` lives (Docker volume) |
+| `DATABASE_URL` | **required** | Neon pooled connection string |
+| `SC_DB_DIR` | – | Local fallback only: where `circles.sqlite` lives (Docker volume) |
 | `SWIGGY_MCP_ACCESS_TOKEN` | – | Only for a real MCP session |
 
 Step-by-step screenshots for Gmail and Gemini: [API-KEYS.md](API-KEYS.md).
@@ -85,8 +88,8 @@ docker run -d --name circles \
   swiggy-circles
 ```
 
-The volume is the whole point: SQLite lives in `/app/data`. Back it up with
-`docker cp circles:/app/data/circles.sqlite ./backup-$(date +%F).sqlite`.
+With Neon, the container is stateless: point `DATABASE_URL` at your Neon project and redeploy freely.
+The local fallback still writes `data/circles.sqlite` to `/app/data`, so keep the volume if you use it.
 
 Put Caddy or Nginx in front for HTTPS:
 
@@ -138,7 +141,7 @@ differently across HTTP vs HTTPS.
 - **Late fee:** `/admin → Settings → Late-window fee` (default ₹25). The customer clock updates immediately.
 - **Reassign a run:** `/admin → Orders → Assign partner`.
 - **Resend an email:** `/admin → Outbox → Resend`, or open the message and resend verbatim.
-- **Backup:** copy `data/circles.sqlite` (and the `.json` backup beside it) before schema changes.
+- **Backup:** Neon keeps point-in-time restore; use Dashboard → Branches → Restore. For the local fallback, copy `data/circles.sqlite`.
 - **Rotate the admin password:** change `ADMIN_PASSWORD`, restart, optionally rotate `SESSION_SECRET`.
 
 ---
@@ -153,5 +156,7 @@ differently across HTTP vs HTTPS.
 | AI returns 503 | `GEMINI_API_KEY` missing | Add key, restart |
 | `/admin` says locked | `ADMIN_PASSWORD` missing | Add it (there is no default) |
 | Orders disappear after redeploy | serverless `/tmp` | Use the Docker volume or Postgres |
-| `node:sqlite` unavailable | Node < 22.5 | Upgrade Node |
+| `ECONNREFUSED` / `password authentication failed` | wrong `DATABASE_URL` | Re-copy the pooled Neon string; it must end in `?sslmode=require` |
+| Rows vanish after a redeploy | no `DATABASE_URL` | The app fell back to local SQLite; set Postgres |
+| Reset email links to `localhost` | `APP_URL` unset | Set `APP_URL` to the public origin |
 | Partner can't see a run | another partner claimed it, or it left the kitchen | Open runs are atomic and time-boxed by design |

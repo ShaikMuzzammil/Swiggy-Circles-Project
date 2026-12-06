@@ -19,7 +19,9 @@ export const LIMITS = {
   /** Minimum seconds between two orders from the same account. */
   orderCooldownSec: 20,
   /** Sign-in / sign-up attempts per IP per 5 minutes. */
-  authAttempts: 12,
+  authAttempts: 30,
+  /** Forgot/reset attempts per IP per 15 minutes. */
+  resetAttempts: 12,
   /** AI calls per IP per 5 minutes, so the Gemini key cannot be drained. */
   aiPer5Min: 30,
   /** Orders the single demo partner account may hold in one go. */

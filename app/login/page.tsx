@@ -115,9 +115,21 @@ export default function LoginPage() {
             </div>
           )}
           <div>
-            <label className="text-[10.5px] font-medium text-[var(--color-soft)]" htmlFor="password">Password</label>
-            <input id="password" type="password" className="field mt-1" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="at least 6 characters" required minLength={6} />
+            <div className="flex items-baseline justify-between">
+              <label className="text-[10.5px] font-medium text-[var(--color-soft)]" htmlFor="password">Password</label>
+              {mode === "login" && (
+                <Link href="/forgot-password" className="text-[10px] text-[var(--color-brand)] underline">
+                  Forgot password?
+                </Link>
+              )}
+            </div>
+            <input id="password" type="password" className="field mt-1" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="at least 6 characters" required minLength={6} autoComplete={mode === "signup" ? "new-password" : "current-password"} />
           </div>
+          {mode === "signup" && (
+            <p className="text-[10px] leading-relaxed text-[var(--color-faint)]">
+              We email a welcome receipt to this address, and the same address can reset the password later.
+            </p>
+          )}
 
           {error && <p className="text-[11px] text-[var(--color-rose)]">{error}</p>}
 

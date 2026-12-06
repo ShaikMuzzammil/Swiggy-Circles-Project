@@ -61,7 +61,11 @@ export default function HomePage() {
               {me && <span className="pill pill-mint">{me.streakDays}-day streak</span>}
             </div>
 
-            <h1 className="display mt-5 text-[clamp(2.2rem,4.4vw,3.5rem)]">
+            <p className="mono mt-6 text-[9.5px] uppercase tracking-[0.2em] text-[var(--color-faint)]">
+              Swiggy CampusCircle · Smart Campus Group Food Delivery Platform
+            </p>
+
+            <h1 className="display mt-3 text-[clamp(2.2rem,4.4vw,3.5rem)]">
               {me ? (
                 <>
                   Hi {me.name.split(" ")[0]}.<br />
@@ -75,6 +79,10 @@ export default function HomePage() {
                 </>
               )}
             </h1>
+
+            <p className="mt-3 text-[13px] font-semibold text-[var(--color-brand)]">
+              One Kitchen Run Instead of Thirty Rider Trips.
+            </p>
 
             <p className="mt-4 max-w-xl text-[13.5px] leading-relaxed text-[var(--color-soft)]">
               Pick a time-limited campus run, fill your own cart and pay for exactly what you ordered. The batch shares

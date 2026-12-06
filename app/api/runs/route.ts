@@ -12,7 +12,7 @@ export const runtime = "nodejs";
  */
 export async function GET() {
   await dbReady();
-  ensureSeedOrders();
+  await ensureSeedOrders();
   const db = readDB();
   const slots = listSlots(new Date(), db.settings.lateFee);
   const runs = slots.map((s) => {

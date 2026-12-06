@@ -117,7 +117,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <span className="relative grid h-6 w-6 place-items-center rounded-full gradient-brand">
                 <span className="absolute h-2.5 w-2.5 rounded-full border-2 border-black/85" />
               </span>
-              <span className="text-[12.5px] font-bold tracking-[-0.02em]">Swiggy Circles</span>
+              <span className="text-[12.5px] font-bold tracking-[-0.02em]">Swiggy CampusCircle</span>
             </Link>
             <span className="pill !py-0.5 !text-[8.5px] uppercase tracking-[0.12em]">
               {pathname.startsWith("/admin") ? "admin app" : "partner app"}
@@ -154,7 +154,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <span className="absolute h-[5px] w-[5px] rounded-full bg-black/85" />
             </span>
             <span className="text-[15px] font-bold tracking-[-0.03em]">
-              Swiggy <span className="text-[var(--color-brand)]">Circles</span>
+              Swiggy <span className="text-[var(--color-brand)]">CampusCircle</span>
             </span>
           </Link>
 
@@ -280,8 +280,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <span className="relative grid h-7 w-7 place-items-center rounded-full gradient-brand">
                   <span className="absolute h-3 w-3 rounded-full border-2 border-black/85" />
                 </span>
-                <p className="text-[13.5px] font-bold">Swiggy Circles</p>
+                <p className="text-[13.5px] font-bold">Swiggy CampusCircle</p>
               </div>
+              <p className="mt-1.5 text-[11px] font-medium text-[var(--color-brand)]">
+                One Kitchen Run Instead of Thirty Rider Trips.
+              </p>
               <p className="mt-3 text-[11.5px] leading-relaxed text-[var(--color-faint)]">
                 An independent student entry for Swiggy Food for Thought 2.0. Not affiliated with, endorsed by, or
                 deployed for Swiggy. This prototype simulates orders, payments and delivery. It is published only as a

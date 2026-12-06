@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Phone and PIN are required." }, { status: 400 });
   }
 
-  const result = verifyPartner(phone, pin);
+  const result = await verifyPartner(phone, pin);
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: 401 });
 
   const { token, exp } = await createPartnerSession(result.partner.id);

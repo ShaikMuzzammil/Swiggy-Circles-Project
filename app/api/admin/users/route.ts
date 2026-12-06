@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { isAdmin } from "@/lib/admin";
 import { hashPassword, signup } from "@/lib/auth";
-import { dbReady, readDB, writeDB } from "@/lib/db";
+import { dbReady, readDB, writeDBAsync } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -50,7 +50,7 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "id and a 6+ character password are required." }, { status: 400 });
   }
   let ok = false;
-  writeDB((d) => {
+  await writeDBAsync((d) => {
     const u = d.users.find((x) => x.id === id);
     if (!u) return;
     u.salt = crypto.randomBytes(8).toString("hex");
@@ -66,7 +66,7 @@ export async function DELETE(req: Request) {
   await dbReady();
   const id = new URL(req.url).searchParams.get("id") || "";
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
-  writeDB((d) => {
+  await writeDBAsync((d) => {
     d.users = d.users.filter((u) => u.id !== id);
     d.sessions = d.sessions.filter((s) => s.userId !== id);
   });

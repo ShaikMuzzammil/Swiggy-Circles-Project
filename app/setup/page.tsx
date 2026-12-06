@@ -19,7 +19,9 @@ interface Health {
   at: string;
   database: {
     backend: string;
-    file: string;
+    host?: string;
+    serverVersion?: string;
+    file?: string | null;
     persistent: boolean;
     writeMs: number;
     tables: { name: string; rows: number }[];
@@ -69,9 +71,14 @@ export default function SetupPage() {
               <p className="text-[9.5px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Database</p>
               <p className="mt-1 text-[15px] font-bold capitalize">{health.database.backend}</p>
               <p className="mt-1 text-[10.5px] text-[var(--color-soft)]">
-                {health.database.persistent ? "SQLite file, committed before each response" : "JSON fallback (runtime has no node:sqlite)"}
+                {health.database.persistent
+                  ? `${health.database.backend} · committed before each response`
+                  : "local fallback — set DATABASE_URL"}
               </p>
-              <p className="mono mt-1 truncate text-[9px] text-white/30">{health.database.file}</p>
+              <p className="mono mt-1 truncate text-[9px] text-white/30">
+                {health.database.host ?? health.database.file ?? ""}
+                {health.database.serverVersion ? ` · ${health.database.serverVersion}` : ""}
+              </p>
             </div>
             <div className="panel p-4">
               <p className="text-[9.5px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Email</p>

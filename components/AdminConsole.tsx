@@ -80,7 +80,10 @@ interface Overview {
     backend: string;
     configured: boolean;
     persistent?: boolean;
-    file?: string;
+    host?: string;
+    serverVersion?: string;
+    sizeBytes?: number;
+    file?: string | null;
     error?: string | null;
     savedAt?: string | null;
     writeMs?: number;
@@ -400,7 +403,7 @@ export default function AdminConsole() {
                     </Badge>
                   </div>
                   <p className="text-[10px] text-[var(--color-faint)]">
-                    {data.database.persistent ? "committed to disk before each response" : "JSON fallback"} · last write{" "}
+                    {data.database.persistent ? `committed to ${data.database.backend} before each response` : "local fallback"} · last write{" "}
                     {data.database.writeMs ?? 0}ms
                   </p>
                   <div className="mt-1 grid grid-cols-2 gap-1">
@@ -1129,7 +1132,10 @@ export default function AdminConsole() {
           <div className="space-y-4">
             <div className="panel p-4">
               <p className="text-[12.5px] font-semibold">Live tables</p>
-              <p className="mono mt-0.5 break-all text-[9px] text-white/30">{data.database.file}</p>
+              <p className="mono mt-0.5 break-all text-[9px] text-white/30">
+                {data.database.host ?? data.database.file ?? data.database.backend}
+                {data.database.serverVersion ? ` · ${data.database.serverVersion}` : ""}
+              </p>
               <div className="mt-2 space-y-1">
                 {(data.database.tables ?? []).map((t) => (
                   <div key={t.name} className="flex items-center justify-between text-[10.5px]">
@@ -1139,7 +1145,9 @@ export default function AdminConsole() {
                 ))}
               </div>
               <p className="mt-2 text-[9.5px] text-[var(--color-faint)]">
-                {data.database.persistent ? "SQLite · WAL · committed before each response" : "JSON fallback in this runtime"}
+                {data.database.persistent
+                  ? `${data.database.backend} · committed before each response`
+                  : "local fallback in this runtime — set DATABASE_URL"}
               </p>
             </div>
 

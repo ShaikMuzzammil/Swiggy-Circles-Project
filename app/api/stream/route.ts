@@ -22,7 +22,7 @@ export const runtime = "nodejs";
  */
 export async function GET(req: Request) {
   await dbReady();
-  ensureSeedOrders();
+  await ensureSeedOrders();
   const url = new URL(req.url);
   const requested = url.searchParams.get("scope") ?? "mine";
   const orderId = url.searchParams.get("id");

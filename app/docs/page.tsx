@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LIMITS } from "@/lib/limits";
 import { CUTOFF_GAP_MIN, DEFAULT_LATE_FEE } from "@/lib/slots";
 
-export const metadata = { title: "How Swiggy Circles works" };
+export const metadata = { title: "How Swiggy CampusCircle works" };
 
 const FLOW = [
   {
@@ -50,7 +50,7 @@ export default function DocsPage() {
       <p className="eyebrow">Help & product guide</p>
       <h1 className="mt-2 text-[34px] font-bold tracking-[-0.045em]">A personal order inside a shared run.</h1>
       <p className="mt-3 max-w-2xl text-[13.5px] leading-relaxed text-[var(--color-soft)]">
-        Swiggy Circles groups campus orders into time-limited kitchen runs so one rider carries the whole batch. You pay
+        Swiggy CampusCircle groups campus orders into time-limited kitchen runs so one rider carries the whole batch. You pay
         for your own food once; the batch only lowers the delivery fee.
       </p>
 
@@ -137,7 +137,7 @@ export default function DocsPage() {
       <h2 className="mt-10 text-[22px] font-bold tracking-[-0.03em]">The live stack</h2>
       <div className="panel mt-3 p-5 text-[12px] leading-relaxed text-[var(--color-soft)]">
         <ul className="space-y-2">
-          <li>• Orders, users, sessions, messages and audit events live in <b className="text-white">SQLite tables</b>, committed before every response.</li>
+          <li>• Orders, users, sessions, messages, reset tokens and audit events live in <b className="text-white">Neon Postgres tables</b>, committed before every response — so an account made on your phone signs in on your laptop.</li>
           <li>• Receipts, OTPs and rider updates are real <b className="text-white">Gmail SMTP</b> sends, with a copy to the operator inbox.</li>
           <li>• The copilot, rider assistant and admin analyst run on <b className="text-white">Google Gemini</b> with verified numbers only.</li>
           <li>• Everything is live: the OTP a rider types appears in the customer tracker within a second.</li>

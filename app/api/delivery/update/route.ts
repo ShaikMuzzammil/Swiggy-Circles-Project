@@ -97,8 +97,10 @@ export async function POST(req: Request) {
         otp: order.handoverOtp,
         dropPoint: order.dropPointName,
       });
-      const fresh = readDB().orders.find((o) => o.id === order.id);
-      if (fresh) fresh.emailStatus = { ok: sent.ok, simulated: false, to: order.email, error: sent.error };
+      await writeDBAsync((d) => {
+        const o = d.orders.find((x) => x.id === order.id);
+        if (o) o.emailStatus = { ok: sent.ok, simulated: false, to: order.email, error: sent.error };
+      });
     }
     return NextResponse.json({ ok: true, stage });
   }

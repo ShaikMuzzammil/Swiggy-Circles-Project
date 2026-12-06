@@ -1,5 +1,5 @@
 import { RIDERS } from "./data";
-import { readDB, writeDB } from "./db";
+import { readDB, writeDBAsync } from "./db";
 import type { StoredOrder } from "./types";
 
 // A few live orders from other students, so the delivery app and the admin
@@ -89,12 +89,12 @@ function makeSeed(o: SeedSpec): StoredOrder {
 const SLOT_A: [string, string, string] = ["now", "Fastest run", "arrives ~32 min"];
 const SLOT_B: [string, string, string] = ["run-demo-b", "Campus run", "1:10 pm – 1:32 pm"];
 
-export function ensureSeedOrders() {
-  ensureHistoryOrders();
+export async function ensureSeedOrders() {
+  await ensureHistoryOrders();
   const db = readDB();
   const seeds = db.orders.filter((o) => o.id.startsWith("CIR-SEED-"));
   if (seeds.length > 0) {
-    reviveStaleSeeds();
+    await reviveStaleSeeds();
     return;
   }
 
@@ -157,7 +157,7 @@ export function ensureSeedOrders() {
     }),
   ];
 
-  writeDB((d) => {
+  await writeDBAsync((d) => {
     d.orders.push(...seed);
     d.meta.createdAt = new Date().toISOString();
   });
@@ -167,7 +167,7 @@ export function ensureSeedOrders() {
  * Signed-in demo students get a believable order history, so the account and
  * admin dashboards are useful on first load instead of showing zeroes.
  */
-export function ensureHistoryOrders() {
+export async function ensureHistoryOrders() {
   const db = readDB();
   if (db.orders.some((o) => o.id.startsWith("CIR-HIST-"))) return;
 
@@ -235,7 +235,7 @@ export function ensureHistoryOrders() {
   ];
 
   const history = specs.map((s) => makeSeed(s));
-  writeDB((d) => {
+  await writeDBAsync((d) => {
     d.orders.push(...history);
   });
 }
@@ -244,13 +244,13 @@ export function ensureHistoryOrders() {
  * The demo must never look dead. When every seeded run has finished, roll the
  * seeds forward: same students, same carts, fresh kitchen run.
  */
-function reviveStaleSeeds() {
+async function reviveStaleSeeds() {
   const now = Date.now();
   const db = readDB();
   const seeds = db.orders.filter((o) => o.id.startsWith("CIR-SEED-"));
   const anyActive = seeds.some((o) => now - Date.parse(o.createdAt) < 235_000);
   if (anyActive) return;
-  writeDB((d) => {
+  await writeDBAsync((d) => {
     let n = 0;
     d.orders.forEach((o) => {
       if (!o.id.startsWith("CIR-SEED-")) return;

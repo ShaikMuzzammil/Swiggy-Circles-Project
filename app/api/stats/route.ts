@@ -13,7 +13,7 @@ export async function GET() {
     return NextResponse.json({ error: "admin auth required" }, { status: 401 });
   }
   await dbReady();
-  ensureSeedOrders();
+  await ensureSeedOrders();
   const db = readDB();
   const orders = db.orders.map((o) => publicOrder(o));
   return NextResponse.json({

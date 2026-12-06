@@ -18,8 +18,8 @@ export const runtime = "nodejs";
 
 export async function GET(req: Request) {
   await dbReady();
-  ensureSeedOrders();
-  ensurePartners();
+  await ensureSeedOrders();
+  await ensurePartners();
   const url = new URL(req.url);
   const scope = url.searchParams.get("scope") ?? "mine";
   const token = url.searchParams.get("token");
@@ -59,8 +59,8 @@ interface Body {
 
 export async function POST(req: Request) {
   await dbReady();
-  ensureSeedOrders();
-  ensurePartners();
+  await ensureSeedOrders();
+  await ensurePartners();
 
   const user = await getSessionUser();
   if (!user) {

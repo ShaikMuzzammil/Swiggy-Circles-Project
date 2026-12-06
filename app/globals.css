@@ -533,3 +533,132 @@ select.field option {
   animation: kenburns 9s ease-out both;
   will-change: transform;
 }
+
+/* ── brand intro (3.4s, once per session) ─────────────────────────────────── */
+.intro-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: radial-gradient(120% 90% at 50% 0%, #14100c 0%, #07070a 58%, #050507 100%);
+  animation: introFadeIn 0.35s ease both;
+  transition: opacity 0.6s ease, visibility 0.6s ease;
+}
+.intro-screen.is-leaving {
+  opacity: 0;
+  visibility: hidden;
+}
+.intro-glow {
+  position: absolute;
+  height: 420px;
+  width: 420px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 106, 0, 0.22), transparent 65%);
+  filter: blur(10px);
+  animation: introGlow 3.2s ease-out both;
+}
+.intro-mark {
+  position: relative;
+  display: grid;
+  height: 72px;
+  width: 72px;
+  place-items: center;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff8a2a, #ff5a00 62%, #ffb03a);
+  box-shadow: 0 24px 70px -24px rgba(255, 106, 0, 0.9);
+  animation: introPop 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.intro-ring {
+  position: absolute;
+  height: 34px;
+  width: 34px;
+  border-radius: 999px;
+  border: 3px solid rgba(0, 0, 0, 0.82);
+}
+.intro-dot {
+  height: 11px;
+  width: 11px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.82);
+}
+.intro-name {
+  margin: 18px 0 0;
+  font-size: clamp(1.6rem, 4vw, 2.3rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #f7f5f2;
+  animation: introRise 0.7s 0.15s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.intro-name span {
+  color: #ff6a00;
+}
+.intro-title {
+  margin: 4px 0 0;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #8d8a97;
+  animation: introRise 0.7s 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.intro-tagline {
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffb03a;
+  animation: introRise 0.7s 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.intro-bar {
+  margin-top: 30px;
+  height: 2px;
+  width: 132px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  animation: introRise 0.6s 0.5s ease both;
+}
+.intro-bar span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff6a00, #ffb03a);
+  animation: introBar 2.5s 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+@keyframes introFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes introPop {
+  0% { opacity: 0; transform: scale(0.6) rotate(-8deg); }
+  60% { opacity: 1; transform: scale(1.06) rotate(2deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes introRise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes introGlow {
+  0% { opacity: 0; transform: scale(0.6); }
+  40% { opacity: 1; }
+  100% { opacity: 0.75; transform: scale(1.05); }
+}
+@keyframes introBar {
+  from { width: 0; }
+  to { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro-screen,
+  .intro-glow,
+  .intro-mark,
+  .intro-name,
+  .intro-title,
+  .intro-tagline,
+  .intro-bar,
+  .intro-bar span {
+    animation: none !important;
+  }
+}

@@ -17,8 +17,8 @@ export async function GET() {
     return NextResponse.json({ error: "admin auth required" }, { status: 401 });
   }
   await dbReady();
-  ensureSeedOrders();
-  ensurePartners();
+  await ensureSeedOrders();
+  await ensurePartners();
 
   const db = readDB();
   const orders = db.orders
@@ -56,13 +56,15 @@ export async function GET() {
     return acc;
   }, {});
 
+  const [dbState, counts, auditRows] = await Promise.all([dbStatus(), dbCounts(), listAudit(80)]);
+
   return NextResponse.json({
     at: new Date().toISOString(),
-    database: { ...dbStatus(), backend: dbBackend(), health: { ok: true, latencyMs: dbStatus().writeMs }, counts: dbCounts() },
+    database: { ...dbState, backend: dbBackend(), health: { ok: !dbState.error, latencyMs: dbState.writeMs }, counts },
     email: emailProviderInfo(),
     ai: aiInfo(),
     config: configStatus(),
-    audit: listAudit(80),
+    audit: auditRows,
     settings: db.settings,
     totals: {
       orders: orders.length,

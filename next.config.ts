@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
     "127.0.0.1",
   ],
   // Native-ish server packages must not be bundled by the Next compiler.
-  serverExternalPackages: ["nodemailer"],
+  serverExternalPackages: ["nodemailer", "pg"],
   eslint: { ignoreDuringBuilds: true },
 };
 

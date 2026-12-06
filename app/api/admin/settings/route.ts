@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin";
-import { dbReady, DEFAULT_SETTINGS, flushDB, readDB, writeDB, type AdminSettings } from "@/lib/db";
+import { dbReady, DEFAULT_SETTINGS, flushDB, readDB, writeDBAsync, type AdminSettings } from "@/lib/db";
 import { dbBackend } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 export async function GET() {
   if (!(await isAdmin())) return NextResponse.json({ error: "admin auth required" }, { status: 401 });
   await dbReady();
-  return NextResponse.json({ settings: readDB().settings, backend: dbBackend() });
+  return NextResponse.json({ settings: readDB().settings, backend: dbBackend(), databaseUrlSet: Boolean(process.env.DATABASE_URL) });
 }
 
 export async function PUT(req: Request) {
@@ -27,7 +27,7 @@ export async function PUT(req: Request) {
     adminEmail: String(body?.adminEmail ?? "").slice(0, 160),
   };
 
-  writeDB((d) => {
+  await writeDBAsync((d) => {
     d.settings = { ...d.settings, ...next };
   });
   await flushDB();

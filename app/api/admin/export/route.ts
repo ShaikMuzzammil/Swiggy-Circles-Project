@@ -19,7 +19,7 @@ function csvCell(value: unknown) {
 export async function GET(req: Request) {
   if (!(await isAdmin())) return NextResponse.json({ error: "admin auth required" }, { status: 401 });
   await dbReady();
-  ensureSeedOrders();
+  await ensureSeedOrders();
 
   const format = new URL(req.url).searchParams.get("format") ?? "orders";
   const db = readDB();
