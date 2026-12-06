@@ -24,6 +24,7 @@ export async function PUT(req: Request) {
     supportEmail: String(body?.supportEmail ?? DEFAULT_SETTINGS.supportEmail).slice(0, 120),
     announcement: String(body?.announcement ?? "").slice(0, 240),
     opsPhone: String(body?.opsPhone ?? DEFAULT_SETTINGS.opsPhone).slice(0, 40),
+    adminEmail: String(body?.adminEmail ?? "").slice(0, 160),
   };
 
   writeDB((d) => {

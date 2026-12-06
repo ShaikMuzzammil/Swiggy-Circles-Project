@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MapLive } from "@/components/MapLive";
 import { useLive } from "@/lib/useLive";
 import { STAGES } from "@/lib/orders";
+import { metresLabel } from "@/lib/geo";
 import { Progress, StatusPill } from "@/components/ui";
 import { clock, inr } from "@/lib/format";
 import type { ChatMessage, PublicOrder } from "@/lib/types";
@@ -207,8 +208,10 @@ export default function TrackPage() {
             <div>
               <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Rider now</p>
               <p className="mt-0.5 text-[12px] font-semibold">{order.partnerName ?? "Not claimed yet"}</p>
-              <p className="mono text-[9.5px] text-[var(--color-soft)]">
-                {order.riderLat.toFixed(5)}, {order.riderLng.toFixed(5)}
+              <p className="text-[9.5px] text-[var(--color-soft)]">
+                {order.stage === "DELIVERED"
+                  ? "handover complete"
+                  : `${metresLabel(order.riderDistanceKm)} away · ~${order.riderEtaMins} min`}
               </p>
             </div>
             <div>
@@ -335,6 +338,26 @@ export default function TrackPage() {
         </div>
 
         <div className="space-y-4">
+          <div className="panel p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Live distance</p>
+              <span className="pill !text-[9px]">{order.stage === "DELIVERED" ? "closed" : "updating every second"}</span>
+            </div>
+            <div className="mt-2 flex items-end gap-3">
+              <p className="tabular text-[30px] font-bold leading-none">
+                {order.stage === "DELIVERED" ? "0" : order.riderDistanceKm.toFixed(1)}
+                <span className="ml-1 text-[12px] font-medium text-[var(--color-soft)]">km</span>
+              </p>
+              <p className="mb-0.5 text-[11px] text-[var(--color-soft)]">
+                {order.stage === "DELIVERED" ? "at your counter" : `≈ ${order.riderEtaMins} min to your drop point`}
+              </p>
+            </div>
+            <p className="mt-2 text-[10px] leading-relaxed text-[var(--color-faint)]">
+              Straight-line distance from the rider&rsquo;s last GPS ping to {order.dropPointName.split("—")[0].trim()}.
+              The map below shows the live road route.
+            </p>
+          </div>
+
           <div className={`panel p-5 ${order.stage === "AT_DROP" ? "panel-hot" : ""}`}>
             <div className="flex items-center justify-between">
               <p className="text-[10.5px] uppercase tracking-[0.16em] text-[var(--color-faint)]">Handover OTP</p>
@@ -399,10 +422,18 @@ export default function TrackPage() {
           </div>
 
           <div className="panel p-4">
+            <p className="text-[11.5px] font-semibold">Privacy on this run</p>
+            <p className="mt-1.5 text-[10.5px] leading-relaxed text-[var(--color-soft)]">
+              Only you, your assigned rider and the ops desk can read this page. Your name, email and OTP are never shown to
+              other students, and the campus feed carries counts only.
+            </p>
+          </div>
+
+          <div className="panel p-4">
             <div className="flex items-center justify-between">
               <p className="text-[11.5px] font-semibold">Receipt email</p>
-              <span className={`pill !text-[9px] ${order.emailStatus.simulated ? "" : "pill-mint"}`}>
-                {order.emailStatus.simulated ? "rendered preview" : "sent via Resend"}
+              <span className={`pill !text-[9px] ${order.emailStatus.ok ? "pill-mint" : ""}`}>
+                {order.emailStatus.ok ? "sent via Gmail" : "not sent"}
               </span>
             </div>
             <p className="mt-1.5 truncate text-[10.5px] text-[var(--color-soft)]">{order.emailStatus.to}</p>

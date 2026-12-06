@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { findItem, RIDERS, DROP_POINTS, RESTAURANTS } from "@/lib/data";
-import { dbReady, newOrderId, pickupCode, readDB, writeDBAsync } from "@/lib/db";
+import { audit, dbReady, newOrderId, pickupCode, readDB, writeDBAsync } from "@/lib/db";
 import { LIMITS, clientIp, rateLimit } from "@/lib/limits";
 import { canSeeOrder, type Viewer } from "@/lib/privacy";
 import { sendEmail } from "@/lib/email";
@@ -258,6 +258,8 @@ export async function POST(req: Request) {
       u.streakDays += 1;
     }
   });
+
+  audit(user.email, "order", `${id} · ₹${order.total} · ${itemCount} items · ${slot.label}`, id);
 
   return NextResponse.json({
     order: publicOrder(order, Date.now(), batchInfo(written.orders, slot.id)),

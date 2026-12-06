@@ -1,10 +1,28 @@
 import crypto from "node:crypto";
-import { cookies } from "next/headers";
-import { readDB, writeDB, writeDBAsync } from "./db";
+import { cookies, headers } from "next/headers";
+import { audit, readDB, writeDB, writeDBAsync } from "./db";
 import type { StoredUser } from "./types";
 
 const COOKIE = "sc_session";
-const WEEK = 7 * 24 * 60 * 60 * 1000;
+const WEEK = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * A `Secure` cookie is silently dropped by the browser over plain HTTP, which
+ * is exactly how a "signed in, then logged out" bug looks. Decide from the
+ * actual request scheme instead of NODE_ENV.
+ */
+export async function cookieSecure() {
+  try {
+    const h = await headers();
+    const proto = (h.get("x-forwarded-proto") ?? "").split(",")[0].trim();
+    if (proto) return proto === "https";
+    const origin = h.get("origin") ?? "";
+    if (origin) return origin.startsWith("https://");
+  } catch {
+    /* outside a request */
+  }
+  return (process.env.APP_URL ?? "").startsWith("https://");
+}
 
 export function hashPassword(password: string, salt: string) {
   return crypto.scryptSync(password, salt, 32).toString("hex");
@@ -116,7 +134,7 @@ export async function setSessionCookie(token: string, exp: number) {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: await cookieSecure(),
     expires: new Date(exp),
   });
 }

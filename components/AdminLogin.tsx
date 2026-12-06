@@ -5,9 +5,10 @@ import { useEffect, useState } from "react";
 
 interface Status {
   defaultPassword?: boolean;
+  configured?: boolean;
   backend?: string;
-  database?: { backend: string; configured: boolean; error?: string | null };
-  email?: { configured: boolean; mode: string; from: string };
+  database?: { backend: string; configured: boolean; error?: string | null; persistent?: boolean };
+  email?: { configured: boolean; mode: string; from: string; missing?: string[] };
 }
 
 export default function AdminLogin() {
@@ -74,10 +75,11 @@ export default function AdminLogin() {
             </button>
           </form>
 
-          {status?.defaultPassword && (
-            <p className="mt-3 rounded-xl border border-[var(--color-brand2)]/30 bg-[var(--color-brand2)]/10 p-3 text-[11px] leading-relaxed text-[var(--color-brand2)]">
-              No <span className="mono">ADMIN_PASSWORD</span> is set, so this build uses the development password{" "}
-              <span className="mono font-bold">circles2026</span>. Set your own before deploying.
+          {status?.configured === false && (
+            <p className="mt-3 rounded-xl border border-[var(--color-rose)]/30 bg-[var(--color-rose)]/10 p-3 text-[11px] leading-relaxed text-[var(--color-rose)]">
+              The console is locked because <span className="mono">ADMIN_PASSWORD</span> is not set. Add{" "}
+              <span className="mono">ADMIN_PASSWORD</span> and <span className="mono">SESSION_SECRET</span> to the
+              environment, restart, then sign in. There is no default password in the source.
             </p>
           )}
 
@@ -85,17 +87,17 @@ export default function AdminLogin() {
             <div className="rounded-xl border border-white/8 bg-white/3 p-2.5">
               <p className="text-[var(--color-faint)]">Database</p>
               <p className="mt-0.5 font-semibold text-white">
-                {status?.database?.configured ? "Postgres" : "Local JSON"}
+                {status?.database?.persistent ? "SQLite · real SQL" : "JSON fallback"}
               </p>
               <p className="text-[9px] text-[var(--color-faint)]">
-                {status?.database?.configured ? "DATABASE_URL connected" : "add DATABASE_URL"}
+                {status?.database?.persistent ? "committed before each response" : "runtime has no node:sqlite"}
               </p>
             </div>
             <div className="rounded-xl border border-white/8 bg-white/3 p-2.5">
               <p className="text-[var(--color-faint)]">Email</p>
-              <p className="mt-0.5 font-semibold text-white">{status?.email?.configured ? "Resend live" : "Simulated"}</p>
-              <p className="text-[9px] text-[var(--color-faint)]">
-                {status?.email?.configured ? status.email.from : "add RESEND_API_KEY"}
+              <p className="mt-0.5 font-semibold text-white">{status?.email?.configured ? "Gmail SMTP live" : "Not configured"}</p>
+              <p className="break-all text-[9px] text-[var(--color-faint)]">
+                {status?.email?.configured ? status.email.from : `add ${(status?.email?.missing ?? ["EMAIL_USER"]).join(" + ")}`}
               </p>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { cookieSecure } from "./auth";
 import { readDB, writeDB, writeDBAsync } from "./db";
 import type { DeliveryPartner } from "./types";
 
@@ -12,7 +13,7 @@ import type { DeliveryPartner } from "./types";
 // ─────────────────────────────────────────────────────────────────────────────
 
 const COOKIE = "sc_partner";
-const WEEK = 7 * 24 * 60 * 60 * 1000;
+const WEEK = 30 * 24 * 60 * 60 * 1000;
 
 export function hashPin(pin: string, salt: string) {
   return crypto.scryptSync(pin, salt, 32).toString("hex");
@@ -127,7 +128,7 @@ export async function setPartnerCookie(token: string, exp: number) {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: await cookieSecure(),
     expires: new Date(exp),
   });
 }

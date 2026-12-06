@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  adminConfigured,
   adminPasswordIsDefault,
   checkPassword,
   clearAdminCookie,
@@ -30,6 +31,7 @@ function throttled(ip: string) {
 export async function GET() {
   return NextResponse.json({
     authenticated: await isAdmin(),
+    configured: adminConfigured(),
     defaultPassword: adminPasswordIsDefault(),
     backend: dbBackend(),
     database: dbStatus(),
@@ -41,6 +43,16 @@ export async function POST(req: Request) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
   if (throttled(ip)) {
     return NextResponse.json({ error: "Too many attempts. Wait a minute." }, { status: 429 });
+  }
+  if (!adminConfigured()) {
+    return NextResponse.json(
+      {
+        error:
+          "ADMIN_PASSWORD is not set, so the console is locked. Add ADMIN_PASSWORD and SESSION_SECRET to the environment and restart.",
+        configured: false,
+      },
+      { status: 503 }
+    );
   }
   const body = await req.json().catch(() => ({}));
   if (!checkPassword(String(body?.password ?? ""))) {

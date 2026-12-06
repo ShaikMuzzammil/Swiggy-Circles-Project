@@ -9,7 +9,7 @@ import {
   setSessionCookie,
   signup,
 } from "@/lib/auth";
-import { dbReady } from "@/lib/db";
+import { audit, dbReady } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { LIMITS, clientIp, rateLimit } from "@/lib/limits";
 
@@ -47,6 +47,7 @@ export async function POST(req: Request) {
     if ("error" in result) return NextResponse.json({ error: result.error }, { status: 500 });
     const { token, exp } = await createSession(result.user.id);
     await setSessionCookie(token, exp);
+    audit(result.user.email, "sign-in", "demo account");
     return NextResponse.json({ user: result.user });
   }
 
@@ -82,6 +83,7 @@ export async function POST(req: Request) {
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: 401 });
   const { token, exp } = await createSession(result.user.id);
   await setSessionCookie(token, exp);
+  audit(result.user.email, "sign-in", "password");
   return NextResponse.json({ user: result.user });
 }
 
@@ -91,7 +93,7 @@ export async function GET() {
   const { getSessionUser } = await import("@/lib/auth");
   const user = await getSessionUser();
   return NextResponse.json(
-    { user, backend: process.env.DATABASE_URL ? "postgres" : "json" },
+    { user, backend: "sqlite" },
     { headers: { "cache-control": "no-store" } }
   );
 }

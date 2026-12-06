@@ -1,4 +1,5 @@
 import { DROP_POINTS, RESTAURANTS } from "./data";
+import { etaMinutes, haversineKm } from "./geo";
 import type { BatchInfo, DeliveryPartner, OrderStage, PublicOrder, StoredOrder } from "./types";
 
 // ─── The order state machine ─────────────────────────────────────────────────
@@ -151,6 +152,9 @@ export function publicOrder(
   const pos = pointAlong(route, 0.08 + travel * 0.88);
   const riderLat = order.riderLatOverride ?? pos.lat;
   const riderLng = order.riderLngOverride ?? pos.lng;
+  const drop = DROP_POINTS.find((d) => d.id === order.dropPointId) ?? DROP_POINTS[0];
+  const riderDistanceKm = Math.round(haversineKm({ lat: riderLat, lng: riderLng }, drop) * 10) / 10;
+  const riderEtaMins = idx >= STAGES.length - 1 ? 0 : etaMinutes(riderDistanceKm);
 
   const eta = new Date(order.etaISO).getTime();
   const events = STAGES.slice(0, idx + 1).map((s) => ({
@@ -162,6 +166,9 @@ export function publicOrder(
 
   return {
     ...order,
+    // The bearer token is returned once, at checkout. It never rides in a
+    // serialized order, not even to its owner.
+    accessToken: undefined,
     stage: STAGES[idx].key,
     stageIndex: idx,
     progress: Math.min(1, elapsed / DEMO_TOTAL_SECONDS),
@@ -169,6 +176,8 @@ export function publicOrder(
     minutesLeft: Math.max(0, Math.ceil((eta - now) / 60000)),
     riderLat,
     riderLng,
+    riderDistanceKm,
+    riderEtaMins,
     events,
     batch: batch ?? {
       id: order.slotId ?? "now",

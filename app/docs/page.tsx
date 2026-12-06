@@ -112,15 +112,17 @@ export default function DocsPage() {
         </div>
         <div className="panel p-4">
           <p className="text-[12px] font-semibold">Delivery partner</p>
-          <p className="mono mt-1 text-[11px] text-[var(--color-soft)]">9000041122 / rider123</p>
+          <p className="mono mt-1 text-[11px] text-[var(--color-soft)]">9000041122 / your DELIVERY_PIN</p>
           <p className="mt-1 text-[10.5px] text-[var(--color-faint)]">
-            Divya: 9000041123 · Suresh: 9000041124. PIN comes from <span className="mono">DELIVERY_PIN</span>.
+            Divya: 9000041123 · Suresh: 9000041124. The PIN is the <span className="mono">DELIVERY_PIN</span> you set.
           </p>
         </div>
         <div className="panel p-4">
           <p className="text-[12px] font-semibold">Admin console</p>
-          <p className="mono mt-1 text-[11px] text-[var(--color-soft)]">/admin · circles2026</p>
-          <p className="mt-1 text-[10.5px] text-[var(--color-faint)]">Set <span className="mono">ADMIN_PASSWORD</span> before deploying.</p>
+          <p className="mono mt-1 text-[11px] text-[var(--color-soft)]">/admin · ADMIN_PASSWORD</p>
+          <p className="mt-1 text-[10.5px] text-[var(--color-faint)]">
+            There is no default password in the source. Unset means the console stays locked.
+          </p>
         </div>
         <div className="panel p-4">
           <p className="text-[12px] font-semibold">Limits</p>
@@ -130,6 +132,19 @@ export default function DocsPage() {
             <li>• {LIMITS.orderCooldownSec}s between orders · {LIMITS.authAttempts} sign-in attempts / 5 min</li>
           </ul>
         </div>
+      </div>
+
+      <h2 className="mt-10 text-[22px] font-bold tracking-[-0.03em]">The live stack</h2>
+      <div className="panel mt-3 p-5 text-[12px] leading-relaxed text-[var(--color-soft)]">
+        <ul className="space-y-2">
+          <li>• Orders, users, sessions, messages and audit events live in <b className="text-white">SQLite tables</b>, committed before every response.</li>
+          <li>• Receipts, OTPs and rider updates are real <b className="text-white">Gmail SMTP</b> sends, with a copy to the operator inbox.</li>
+          <li>• The copilot, rider assistant and admin analyst run on <b className="text-white">Google Gemini</b> with verified numbers only.</li>
+          <li>• Everything is live: the OTP a rider types appears in the customer tracker within a second.</li>
+        </ul>
+        <Link href="/setup" className="mt-3 inline-flex text-[11px] font-semibold text-[var(--color-brand2)]">
+          Check the required keys on /setup →
+        </Link>
       </div>
 
       <h2 className="mt-10 text-[22px] font-bold tracking-[-0.03em]">Privacy</h2>

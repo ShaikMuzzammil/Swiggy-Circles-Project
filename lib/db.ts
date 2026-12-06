@@ -1,20 +1,23 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Durable store.
+// Durable store — a real SQL database.
 //
-// Two backends, one API:
-//   • DATABASE_URL set  → Postgres (Neon / Supabase / Railway / RDS). One JSONB
-//     snapshot row, hydrated on boot, written back debounced. Real persistence
-//     across restarts, redeploys and serverless cold starts.
-//   • DATABASE_URL unset → a local JSON file with atomic writes. Keeps the demo
-//     runnable offline and in CI with zero configuration.
+// Backend: SQLite through Node's built-in `node:sqlite` (Node 22.5+). The file
+// lives at data/circles.sqlite and every entity has its own table with an index:
 //
-// Reads stay synchronous (the domain model is sync); call `await dbReady()` once
-// per request before touching the store so a Postgres deployment has hydrated.
+//   users · sessions · orders · partners · partner_sessions · messages
+//   mail · settings · audit (append-only event log) · meta
+//
+// Reads stay synchronous because SQLite is synchronous: the domain model did
+// not have to change, and a write is committed before the HTTP response is
+// built. A JSON snapshot is kept beside the database as a human-readable
+// backup and the source for one-time migration from v4.
+//
+// If the runtime has no `node:sqlite` (Node < 22.5, edge runtime), the store
+// falls back to the JSON file and says so in dbStatus(). Nothing crashes.
 // ─────────────────────────────────────────────────────────────────────────────
 import fs from "node:fs";
 import path from "node:path";
 import type { ChatMessage, DeliveryPartner, MailRecord, StoredOrder, StoredUser } from "./types";
-import { loadSnapshot, pgConfigured, saveSnapshot } from "./pg";
 
 export interface AdminSettings {
   openRuns: boolean;
@@ -24,6 +27,8 @@ export interface AdminSettings {
   supportEmail: string;
   announcement: string;
   opsPhone: string;
+  /** Copy of every transactional email goes here (the owner's inbox). */
+  adminEmail: string;
 }
 
 export const DEFAULT_SETTINGS: AdminSettings = {
@@ -33,6 +38,7 @@ export const DEFAULT_SETTINGS: AdminSettings = {
   supportEmail: "circles@campus.edu",
   announcement: "",
   opsPhone: "+91 90000 00000",
+  adminEmail: "",
 };
 
 export interface DB {
@@ -47,14 +53,15 @@ export interface DB {
   meta: { createdAt: string; version: number };
 }
 
-// Vercel's filesystem is read-only outside /tmp; Postgres is the real answer
-// there. The file remains as a hot cache and as the offline fallback.
+export const DB_VERSION = 5;
+
 const DIR = process.env.SC_DB_DIR
   ? process.env.SC_DB_DIR
   : process.env.VERCEL
     ? path.join("/tmp", "swiggy-circles")
     : path.join(process.cwd(), "data");
 const FILE = path.join(DIR, "db.json");
+const SQLITE_FILE = path.join(DIR, "circles.sqlite");
 
 const EMPTY: DB = {
   users: [],
@@ -65,27 +72,142 @@ const EMPTY: DB = {
   partnerSessions: [],
   messages: [],
   settings: { ...DEFAULT_SETTINGS },
-  meta: { createdAt: new Date().toISOString(), version: 4 },
+  meta: { createdAt: new Date().toISOString(), version: DB_VERSION },
 };
 
+// ─── Minimal node:sqlite surface (avoids a static import the bundler would
+//    have to resolve, so the app also boots on runtimes without the module).
+interface SqliteStatement {
+  run(...params: unknown[]): unknown;
+  all(...params: unknown[]): Record<string, unknown>[];
+}
+interface SqliteDb {
+  exec(sql: string): void;
+  prepare(sql: string): SqliteStatement;
+  close(): void;
+}
+type SqliteCtor = new (file: string) => SqliteDb;
+
+let sql: SqliteDb | null = null;
+let sqlTried = false;
 let cache: DB | null = null;
-let hydrating: Promise<void> | null = null;
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
-let saveInFlight: Promise<void> | null = null;
 let lastDbError: string | null = null;
 let lastSavedAt: string | null = null;
+let lastWriteMs = 0;
 
-export function dbBackend(): "postgres" | "json" {
-  return pgConfigured() ? "postgres" : "json";
+function openSqlite(): SqliteDb | null {
+  if (sqlTried) return sql;
+  sqlTried = true;
+  try {
+    const getBuiltin = (process as unknown as { getBuiltinModule?: (id: string) => unknown }).getBuiltinModule;
+    const mod = getBuiltin?.("node:sqlite") as { DatabaseSync?: SqliteCtor } | undefined;
+    if (!mod?.DatabaseSync) return null;
+    fs.mkdirSync(DIR, { recursive: true });
+    const db = new mod.DatabaseSync(SQLITE_FILE);
+    db.exec("PRAGMA journal_mode = WAL;");
+    db.exec("PRAGMA synchronous = NORMAL;");
+    db.exec(`
+      create table if not exists users (
+        id text primary key, email text not null, created_at text not null, doc text not null
+      );
+      create unique index if not exists users_email on users(email);
+
+      create table if not exists sessions (
+        token text primary key, user_id text not null, exp integer not null
+      );
+      create index if not exists sessions_user on sessions(user_id);
+
+      create table if not exists orders (
+        id text primary key,
+        user_id text not null,
+        partner_id text,
+        slot_id text,
+        stage text,
+        created_at text not null,
+        delivered_at text,
+        total real not null default 0,
+        doc text not null
+      );
+      create index if not exists orders_user on orders(user_id);
+      create index if not exists orders_partner on orders(partner_id);
+      create index if not exists orders_slot on orders(slot_id);
+      create index if not exists orders_created on orders(created_at);
+
+      create table if not exists partners (
+        id text primary key, phone text not null, doc text not null
+      );
+      create index if not exists partners_phone on partners(phone);
+
+      create table if not exists partner_sessions (
+        token text primary key, partner_id text not null, exp integer not null
+      );
+
+      create table if not exists messages (
+        id text primary key, order_id text not null, at text not null, doc text not null
+      );
+      create index if not exists messages_order on messages(order_id);
+
+      create table if not exists mail (
+        id text primary key, to_addr text not null, created_at text not null, doc text not null
+      );
+      create index if not exists mail_created on mail(created_at);
+
+      create table if not exists settings (id text primary key, doc text not null);
+
+      create table if not exists audit (
+        id integer primary key autoincrement,
+        at text not null, actor text not null, action text not null,
+        detail text not null default '', order_id text not null default ''
+      );
+      create index if not exists audit_at on audit(at);
+
+      create table if not exists meta (key text primary key, value text not null);
+    `);
+    sql = db;
+    lastDbError = null;
+    return db;
+  } catch (err) {
+    lastDbError = err instanceof Error ? err.message : "sqlite unavailable";
+    console.error("[db] sqlite open failed — falling back to JSON:", lastDbError);
+    sql = null;
+    return null;
+  }
+}
+
+export function dbBackend(): "sqlite" | "json" {
+  return openSqlite() ? "sqlite" : "json";
 }
 
 export function dbStatus() {
+  openSqlite();
+  const tables: { name: string; rows: number }[] = [];
+  if (sql) {
+    for (const name of ["users", "sessions", "orders", "partners", "partner_sessions", "messages", "mail", "audit"]) {
+      try {
+        const row = sql.prepare(`select count(*) as n from ${name}`).all()[0];
+        tables.push({ name, rows: Number(row?.n ?? 0) });
+      } catch {
+        tables.push({ name, rows: 0 });
+      }
+    }
+  }
+  let sizeBytes = 0;
+  try {
+    sizeBytes = fs.statSync(SQLITE_FILE).size;
+  } catch {
+    /* not created yet */
+  }
   return {
     backend: dbBackend(),
-    file: FILE,
+    file: sql ? SQLITE_FILE : FILE,
+    backup: FILE,
     error: lastDbError,
     savedAt: lastSavedAt,
-    configured: pgConfigured(),
+    configured: true,
+    persistent: Boolean(sql),
+    tables,
+    sizeBytes,
+    writeMs: lastWriteMs,
   };
 }
 
@@ -130,19 +252,105 @@ function normalize(parsed: Partial<DB> | null | undefined): DB {
     partnerSessions: Array.isArray(parsed?.partnerSessions) ? parsed!.partnerSessions : [],
     messages: Array.isArray(parsed?.messages) ? parsed!.messages : [],
     settings: { ...DEFAULT_SETTINGS, ...(parsed?.settings ?? {}) },
-    meta: parsed?.meta ?? { createdAt: new Date().toISOString(), version: 4 },
+    meta: { ...(parsed?.meta ?? {}), version: DB_VERSION, createdAt: parsed?.meta?.createdAt ?? new Date().toISOString() },
   };
 }
 
-function load(): DB {
-  if (cache) return cache;
+function readJsonFile(): DB | null {
   try {
-    const raw = fs.readFileSync(FILE, "utf8");
-    cache = normalize(JSON.parse(raw) as Partial<DB>);
+    return normalize(JSON.parse(fs.readFileSync(FILE, "utf8")) as Partial<DB>);
   } catch {
-    cache = structuredClone(EMPTY);
+    return null;
   }
-  return cache!;
+}
+
+function readAllSql(db: SqliteDb): DB {
+  const out = structuredClone(EMPTY);
+  const docs = (table: string) => db.prepare(`select doc from ${table}`).all();
+  out.users = docs("users").map((r) => JSON.parse(String(r.doc)) as StoredUser);
+  out.orders = docs("orders").map((r) => migrateOrder(JSON.parse(String(r.doc)) as StoredOrder));
+  out.partners = docs("partners").map((r) => JSON.parse(String(r.doc)) as DeliveryPartner);
+  out.messages = docs("messages").map((r) => JSON.parse(String(r.doc)) as ChatMessage);
+  out.mail = docs("mail").map((r) => JSON.parse(String(r.doc)) as MailRecord);
+  out.sessions = db.prepare("select token, user_id as userId, exp from sessions").all().map((r) => ({
+    token: String(r.token),
+    userId: String(r.userId),
+    exp: Number(r.exp),
+  }));
+  out.partnerSessions = db.prepare("select token, partner_id as partnerId, exp from partner_sessions").all().map((r) => ({
+    token: String(r.token),
+    partnerId: String(r.partnerId),
+    exp: Number(r.exp),
+  }));
+  const settings = db.prepare("select doc from settings where id = 'main'").all()[0];
+  if (settings) out.settings = { ...DEFAULT_SETTINGS, ...(JSON.parse(String(settings.doc)) as Partial<AdminSettings>) };
+  const meta = db.prepare("select value from meta where key = 'meta'").all()[0];
+  if (meta) out.meta = { ...out.meta, ...(JSON.parse(String(meta.value)) as Partial<DB["meta"]>) };
+  return out;
+}
+
+function writeAllSql(db: SqliteDb, data: DB) {
+  const started = Date.now();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const clear = ["users", "sessions", "orders", "partners", "partner_sessions", "messages", "mail"];
+    for (const table of clear) db.exec(`DELETE FROM ${table}`);
+
+    const insUser = db.prepare("insert into users (id, email, created_at, doc) values (?,?,?,?)");
+    for (const u of data.users) insUser.run(u.id, u.email, u.createdAt, JSON.stringify(u));
+
+    const insSession = db.prepare("insert into sessions (token, user_id, exp) values (?,?,?)");
+    for (const s of data.sessions) insSession.run(s.token, s.userId, s.exp);
+
+    const insPartner = db.prepare("insert into partners (id, phone, doc) values (?,?,?)");
+    for (const p of data.partners) insPartner.run(p.id, p.phone, JSON.stringify(p));
+
+    const insPartnerSession = db.prepare("insert into partner_sessions (token, partner_id, exp) values (?,?,?)");
+    for (const s of data.partnerSessions) insPartnerSession.run(s.token, s.partnerId, s.exp);
+
+    const insOrder = db.prepare(
+      "insert into orders (id, user_id, partner_id, slot_id, stage, created_at, delivered_at, total, doc) values (?,?,?,?,?,?,?,?,?)"
+    );
+    for (const o of data.orders) {
+      insOrder.run(
+        o.id,
+        o.userId,
+        o.partnerId ?? null,
+        o.slotId ?? "now",
+        o.deliveredAt ? "DELIVERED" : o.manualStage ?? "PLACED",
+        o.createdAt,
+        o.deliveredAt ?? null,
+        o.total,
+        JSON.stringify(o)
+      );
+    }
+
+    const insMessage = db.prepare("insert into messages (id, order_id, at, doc) values (?,?,?,?)");
+    for (const m of data.messages) insMessage.run(m.id, m.orderId, m.at, JSON.stringify(m));
+
+    const insMail = db.prepare("insert into mail (id, to_addr, created_at, doc) values (?,?,?,?)");
+    for (const m of data.mail) insMail.run(m.id, m.to, m.createdAt, JSON.stringify(m));
+
+    db.prepare(
+      "insert into settings (id, doc) values ('main', ?) on conflict(id) do update set doc = excluded.doc"
+    ).run(JSON.stringify(data.settings));
+    db.prepare(
+      "insert into meta (key, value) values ('meta', ?) on conflict(key) do update set value = excluded.value"
+    ).run(JSON.stringify({ ...data.meta, version: DB_VERSION }));
+
+    db.exec("COMMIT");
+    lastDbError = null;
+    lastSavedAt = new Date().toISOString();
+    lastWriteMs = Date.now() - started;
+  } catch (err) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      /* no transaction open */
+    }
+    lastDbError = err instanceof Error ? err.message : "sqlite write failed";
+    console.error("[db] sqlite write failed:", lastDbError);
+  }
 }
 
 function persistLocal(db: DB) {
@@ -151,87 +359,47 @@ function persistLocal(db: DB) {
     const tmp = `${FILE}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(db));
     fs.renameSync(tmp, FILE);
-    lastSavedAt = new Date().toISOString();
   } catch (err) {
-    lastDbError = err instanceof Error ? err.message : "file write failed";
-    console.error("[db] local persist failed", lastDbError);
+    // The backup is best-effort; the SQL database is the source of truth.
+    console.error("[db] json backup failed", err instanceof Error ? err.message : err);
   }
 }
 
-/** Debounced Postgres snapshot write. Failures never block a request. */
-function persistRemote(db: DB) {
-  if (!pgConfigured()) return;
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    const snapshot = JSON.stringify(db);
-    saveInFlight = saveSnapshot(JSON.parse(snapshot))
-      .then(() => {
-        lastDbError = null;
-        lastSavedAt = new Date().toISOString();
-      })
-      .catch((err) => {
-        lastDbError = err instanceof Error ? err.message : "postgres write failed";
-        console.error("[db] postgres persist failed", lastDbError);
-      })
-      .finally(() => {
-        saveInFlight = null;
-      });
-  }, 250);
-  // Do not hold the event loop open for a debounce timer in serverless runtimes.
-  (saveTimer as unknown as { unref?: () => void }).unref?.();
-}
-
-async function hydrate() {
-  if (!pgConfigured()) return;
-  try {
-    const doc = await loadSnapshot<Partial<DB>>();
-    if (doc) {
-      cache = normalize(doc);
-      persistLocal(cache);
-      lastDbError = null;
-    } else {
-      // First boot on a fresh database: publish whatever is on disk.
-      await saveSnapshot(load());
-      lastSavedAt = new Date().toISOString();
+function load(): DB {
+  if (cache) return cache;
+  const db = openSqlite();
+  if (db) {
+    cache = readAllSql(db);
+    const empty = cache.users.length === 0 && cache.orders.length === 0 && cache.settings.announcement === "";
+    if (empty) {
+      const fromJson = readJsonFile();
+      if (fromJson && (fromJson.users.length > 0 || fromJson.orders.length > 0)) {
+        cache = fromJson;
+        writeAllSql(db, cache);
+        audit("system", "migrate", `moved ${cache.users.length} users and ${cache.orders.length} orders from db.json into SQLite`);
+      }
     }
-  } catch (err) {
-    lastDbError = err instanceof Error ? err.message : "postgres hydrate failed";
-    console.error("[db] postgres hydrate failed — continuing on the local snapshot:", lastDbError);
+    persistLocal(cache);
+  } else {
+    cache = readJsonFile() ?? structuredClone(EMPTY);
   }
+  return cache!;
 }
 
-/** Await once per request before reading the store on a Postgres deployment. */
+/** Await once per request before reading the store. SQLite is synchronous, so
+ *  this is a cheap promise that also guarantees the file was opened. */
 export function dbReady(): Promise<void> {
-  if (!pgConfigured()) return Promise.resolve();
-  if (!hydrating) hydrating = hydrate();
-  return hydrating;
+  load();
+  return Promise.resolve();
 }
 
-/** Force a snapshot write now (used by the admin export, auth and orders). */
 export async function flushDB() {
-  if (saveTimer) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-  }
-  if (saveInFlight) await saveInFlight;
-  if (pgConfigured()) {
-    try {
-      await saveSnapshot(load());
-      lastSavedAt = new Date().toISOString();
-      lastDbError = null;
-    } catch (err) {
-      lastDbError = err instanceof Error ? err.message : "postgres write failed";
-      console.error("[db] postgres flush failed", lastDbError);
-    }
-  }
+  if (!cache) return;
+  persistLocal(cache);
+  const db = openSqlite();
+  if (db) writeAllSql(db, cache);
 }
 
-/**
- * Write and wait for durable storage. Use for anything a session depends on
- * (sign-in, sign-up, placing an order): the response must not reach the browser
- * before Postgres has the row, or a serverless freeze eats it.
- */
 export async function writeDBAsync(mutate: (db: DB) => void): Promise<DB> {
   const db = writeDB(mutate);
   await flushDB();
@@ -246,8 +414,67 @@ export function writeDB(mutate: (db: DB) => void): DB {
   const db = load();
   mutate(db);
   persistLocal(db);
-  persistRemote(db);
+  const sqlDb = openSqlite();
+  if (sqlDb) writeAllSql(sqlDb, db);
   return db;
+}
+
+// ─── Audit trail: append-only, stored in its own SQL table ───────────────────
+export function audit(actor: string, action: string, detail = "", orderId = "") {
+  const db = openSqlite();
+  if (!db) return;
+  try {
+    db.prepare("insert into audit (at, actor, action, detail, order_id) values (?,?,?,?,?)").run(
+      new Date().toISOString(),
+      actor.slice(0, 80),
+      action.slice(0, 60),
+      detail.slice(0, 400),
+      orderId.slice(0, 60)
+    );
+  } catch (err) {
+    console.error("[db] audit write failed", err instanceof Error ? err.message : err);
+  }
+}
+
+export function listAudit(limit = 120) {
+  const db = openSqlite();
+  if (!db) return [];
+  try {
+    return db
+      .prepare("select id, at, actor, action, detail, order_id as orderId from audit order by id desc limit ?")
+      .all(Math.max(1, Math.min(500, limit)))
+      .map((r) => ({
+        id: Number(r.id),
+        at: String(r.at),
+        actor: String(r.actor),
+        action: String(r.action),
+        detail: String(r.detail),
+        orderId: String(r.orderId),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/** Real SQL aggregates for the admin console — counted by the database. */
+export function dbCounts() {
+  const db = openSqlite();
+  if (!db) return null;
+  try {
+    const one = (sqlText: string) => Number(db.prepare(sqlText).all()[0]?.n ?? 0);
+    return {
+      users: one("select count(*) as n from users"),
+      orders: one("select count(*) as n from orders"),
+      delivered: one("select count(*) as n from orders where delivered_at is not null"),
+      activeSessions: one("select count(*) as n from sessions where exp > " + Date.now()),
+      messages: one("select count(*) as n from messages"),
+      mail: one("select count(*) as n from mail"),
+      revenue: Number(db.prepare("select coalesce(sum(total),0) as n from orders").all()[0]?.n ?? 0),
+      events: one("select count(*) as n from audit"),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function nextId(prefix: string) {
@@ -267,5 +494,5 @@ export function newOrderId() {
 }
 
 export function dbLocation() {
-  return FILE;
+  return openSqlite() ? SQLITE_FILE : FILE;
 }

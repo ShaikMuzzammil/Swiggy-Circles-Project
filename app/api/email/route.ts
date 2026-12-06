@@ -1,28 +1,31 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin";
 import { getSessionUser } from "@/lib/auth";
-import { sendEmail, emailConfigured, type EmailKind } from "@/lib/email";
+import { sendEmail, emailConfigured, emailProviderInfo, type EmailKind } from "@/lib/email";
 import { dbReady } from "@/lib/db";
 import { clientIp, rateLimit } from "@/lib/limits";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const KINDS: EmailKind[] = ["receipt", "invite", "pickup", "nudge", "ops", "welcome", "paid"];
+const KINDS: EmailKind[] = ["receipt", "invite", "pickup", "nudge", "ops", "welcome", "paid", "assigned", "onway"];
 
 function code() {
   return String(Math.floor(1000 + Math.random() * 9000));
 }
 
 export async function GET() {
+  const info = emailProviderInfo();
   return NextResponse.json({
-    provider: "resend",
+    provider: info.provider,
     configured: emailConfigured(),
-    from: process.env.EMAIL_FROM || "Swiggy Circles <onboarding@resend.dev>",
+    from: info.from,
+    adminCopy: info.adminCopy,
+    missing: info.missing,
     kinds: KINDS,
     note: emailConfigured()
-      ? "Emails will be sent for real through Resend."
-      : "No RESEND_API_KEY — emails are simulated and only rendered in the response.",
+      ? "Emails are sent for real through Gmail SMTP, with a copy to the operator inbox."
+      : "EMAIL_USER / EMAIL_PASS are missing, so nothing can be sent. /setup lists the steps.",
   });
 }
 

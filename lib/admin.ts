@@ -5,22 +5,40 @@
 // is a signed, expiring cookie — no database row needed, so it works with or
 // without Postgres. The password is compared in constant time.
 //
-// Local default: ADMIN_PASSWORD is "circles2026". Set your own in production.
+// ADMIN_PASSWORD is required: there is no fallback password in the source. If
+// it is missing the console stays locked and says which key to set, because a
+// shared default is how a "secure" admin panel becomes public.
 // ─────────────────────────────────────────────────────────────────────────────
 import crypto from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 const COOKIE = "sc_admin";
-const HOURS = 8;
-
-const FALLBACK_PASSWORD = "circles2026";
+const HOURS = 12;
 
 function password() {
-  return process.env.ADMIN_PASSWORD || FALLBACK_PASSWORD;
+  return (process.env.ADMIN_PASSWORD ?? "").trim();
 }
 
 function secret() {
-  return process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSWORD || "circles-dev-secret";
+  return (
+    process.env.SESSION_SECRET ||
+    process.env.ADMIN_SESSION_SECRET ||
+    process.env.ADMIN_PASSWORD ||
+    "circles-dev-secret-set-SESSION_SECRET"
+  );
+}
+
+async function secure() {
+  try {
+    const h = await headers();
+    const proto = (h.get("x-forwarded-proto") ?? "").split(",")[0].trim();
+    if (proto) return proto === "https";
+    const origin = h.get("origin") ?? "";
+    if (origin) return origin.startsWith("https://");
+  } catch {
+    /* outside a request */
+  }
+  return (process.env.APP_URL ?? "").startsWith("https://");
 }
 
 function sign(payload: string) {
@@ -28,12 +46,17 @@ function sign(payload: string) {
 }
 
 export function adminPasswordIsDefault() {
-  return !process.env.ADMIN_PASSWORD;
+  return !password();
+}
+
+export function adminConfigured() {
+  return Boolean(password());
 }
 
 export function checkPassword(input: string) {
-  const a = Buffer.from(String(input ?? ""));
   const b = Buffer.from(password());
+  if (b.length === 0) return false;
+  const a = Buffer.from(String(input ?? ""));
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
 }
@@ -69,7 +92,7 @@ export async function setAdminCookie() {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: await secure(),
     maxAge: HOURS * 60 * 60,
   });
 }

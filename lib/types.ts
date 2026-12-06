@@ -248,6 +248,10 @@ export interface PublicOrder extends StoredOrder {
   minutesLeft: number;
   riderLat: number;
   riderLng: number;
+  /** Straight-line distance from the rider's last GPS ping to the drop point. */
+  riderDistanceKm: number;
+  /** Minutes at an urban two-wheeler average; always at least 1. */
+  riderEtaMins: number;
   events: { at: string; stage: OrderStage; title: string; detail: string }[];
   batch: BatchInfo;
 }

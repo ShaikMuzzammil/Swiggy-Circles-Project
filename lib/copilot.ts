@@ -2,6 +2,7 @@
 // Keeping tool choice deterministic makes the demo explainable and testable;
 // the LLM only writes the sentence a judge reads.
 
+import { gemini } from "./ai";
 import { callTool, mcpConfigured, type ToolTrace } from "./mcp";
 import { RESTAURANTS, allMenuItems } from "./data";
 import { feeFor } from "./pricing";
@@ -142,47 +143,23 @@ async function polish(
   ctx: CopilotContext,
   toolCount: number
 ): Promise<string | null> {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) return null;
-  const base = process.env.OPENAI_BASE_URL || "https://api.openai.com/v1";
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
-  try {
-    const res = await fetch(`${base}/chat/completions`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        model,
-        temperature: 0.4,
-        max_tokens: 180,
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are Circles Copilot inside a Swiggy group-ordering prototype for Indian college hostels. You have already been given verified numbers. Rewrite the draft into at most 55 words, warm and practical, no greeting, no emoji, never invent a price or a discount, never promise free delivery. Keep every number exactly as given.",
-          },
-          {
-            role: "user",
-            content: `Student asked: "${question}"\nContext: ${ctx.members} people, ${ctx.uniqueItems} distinct dishes, cart ₹${Math.round(
-              ctx.itemTotal
-            )}, delivery fee ₹${ctx.deliveryFee}, mode ${ctx.mode}, ${toolCount} MCP tools already called.\nDraft: ${draft}`,
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(9000),
-    });
-    if (!res.ok) return null;
-    const json: any = await res.json();
-    const text = json?.choices?.[0]?.message?.content?.trim();
-    return text ? String(text).slice(0, 480) : null;
-  } catch {
-    return null;
-  }
+  const result = await gemini({
+    system:
+      "You are Circles Copilot inside a Swiggy campus group-ordering product for Indian college hostels. You have already been given verified numbers. Rewrite the draft into at most 55 words, warm and practical, no greeting, no emoji, never invent a price or a discount, never promise free delivery. Keep every number exactly as given.",
+    prompt: `Student asked: "${question}"\nContext: ${ctx.uniqueItems} distinct dishes in a personal cart, cart ₹${Math.round(
+      ctx.itemTotal
+    )}, delivery fee ₹${ctx.deliveryFee}, mode ${ctx.mode}, ${toolCount} tools already called.\nDraft: ${draft}`,
+    temperature: 0.4,
+    maxTokens: 200,
+  });
+  return result.ok && result.text ? result.text.slice(0, 520) : null;
 }
 
 export function copilotModes() {
   return {
     mcp: mcpConfigured() ? "live" : "simulated",
-    llm: Boolean(process.env.OPENAI_API_KEY),
+    ai: Boolean(process.env.GEMINI_API_KEY),
+    model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
     restaurants: RESTAURANTS.length,
   };
 }

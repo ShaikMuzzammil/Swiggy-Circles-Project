@@ -57,7 +57,7 @@ export default function MailboxPage() {
           </p>
         </div>
         <span className={`pill !text-[10px] ${configured ? "pill-mint" : ""}`}>
-          {configured ? "Resend key detected · real sends" : "no key · rendered previews"}
+          {configured ? "Gmail SMTP live · real sends" : "email off · set EMAIL_USER"}
         </span>
       </div>
 
@@ -107,7 +107,7 @@ export default function MailboxPage() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 px-4 py-3">
                 <div className="min-w-0">
                   <p className="truncate text-[12.5px] font-semibold">{current.subject}</p>
-                  <p className="text-[10px] text-[var(--color-faint)]">to {current.to} · {current.kind} · {current.simulated ? "preview, not delivered" : "delivered"}</p>
+                  <p className="text-[10px] text-[var(--color-faint)]">to {current.to} · {current.kind} · {current.ok ? "delivered" : "failed"}</p>
                 </div>
                 <div className="flex gap-1.5">
                   {current.orderId && (
@@ -128,7 +128,7 @@ export default function MailboxPage() {
               <div>
                 <p className="text-[13px] text-[var(--color-soft)]">Pick a message to preview it here.</p>
                 <p className="mt-1 text-[10.5px] text-[var(--color-faint)]">
-                  Templates live in <span className="mono">lib/email.ts</span>; sends use Resend when a key is present.
+                  Templates live in <span className="mono">lib/email.ts</span>; sends go through Gmail SMTP and a copy goes to the operator.
                 </p>
               </div>
             </div>

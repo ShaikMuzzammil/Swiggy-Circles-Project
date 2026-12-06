@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { inr, clock } from "@/lib/format";
+import { AiPanel } from "./AiPanel";
+import { RunClock } from "./RunClock";
 
 interface PaymentRecord {
   method: string;
@@ -77,11 +79,25 @@ interface Overview {
   database: {
     backend: string;
     configured: boolean;
+    persistent?: boolean;
+    file?: string;
     error?: string | null;
     savedAt?: string | null;
+    writeMs?: number;
+    tables?: { name: string; rows: number }[];
+    counts?: Record<string, number> | null;
     health?: { ok: boolean; latencyMs: number; error?: string } | null;
   };
-  email: { configured: boolean; mode: string; from: string; replyTo?: string | null };
+  email: { configured: boolean; mode: string; from: string; replyTo?: string | null; adminCopy?: string | null; missing?: string[] };
+  ai?: { configured: boolean; mode: string; model: string };
+  config?: {
+    ready: boolean;
+    missing: string[];
+    summary: string;
+    requirements: { key: string; label: string; group: string; powers: string; set: boolean; steps: string[]; where: string }[];
+  };
+  audit?: { id: number; at: string; actor: string; action: string; detail: string; orderId: string }[];
+  stageCounts?: Record<string, number>;
   settings: {
     openRuns: boolean;
     lateFee: number;
@@ -89,6 +105,7 @@ interface Overview {
     supportEmail: string;
     announcement: string;
     opsPhone: string;
+    adminEmail?: string;
   };
   totals: {
     orders: number;
@@ -104,6 +121,7 @@ interface Overview {
     partnersOnRun: number;
     mail: number;
     realMail: number;
+    failedMail?: number;
     messages: number;
     sessions: number;
   };
@@ -115,7 +133,19 @@ interface Overview {
   counters: { id: string; name: string; walkMins: number; capacity: number; host: string }[];
 }
 
-const TABS = ["Overview", "Business", "Orders", "Fleet", "Messages", "Outbox", "Customers", "Settings"] as const;
+const TABS = [
+  "Overview",
+  "Business",
+  "Orders",
+  "Fleet",
+  "Messages",
+  "Outbox",
+  "Customers",
+  "AI insights",
+  "Audit",
+  "Setup",
+  "Settings",
+] as const;
 
 function Badge({ tone, children }: { tone: "mint" | "brand" | "rose" | "grey"; children: React.ReactNode }) {
   const map = {
@@ -187,11 +217,29 @@ export default function AdminConsole() {
   const visibleOrders = useMemo(() => {
     if (!data) return [];
     if (filter === "active") return data.orders.filter((o) => o.stage !== "DELIVERED" && !o.cancelledAt);
+    if (filter === "unclaimed") return data.orders.filter((o) => !o.partnerId && o.stage !== "DELIVERED" && !o.cancelledAt);
+    if (filter === "moving") return data.orders.filter((o) => ["PICKED_UP", "EN_ROUTE", "AT_DROP"].includes(o.stage) && !o.cancelledAt);
+    if (filter === "otp") return data.orders.filter((o) => o.stage === "AT_DROP" && !o.cancelledAt);
     if (filter === "late") return data.orders.filter((o) => o.lateFee > 0);
     if (filter === "delivered") return data.orders.filter((o) => o.stage === "DELIVERED");
     if (filter === "cancelled") return data.orders.filter((o) => o.cancelledAt);
     return data.orders;
   }, [data, filter]);
+
+  const orderFilters = useMemo(() => {
+    const rows = data?.orders ?? [];
+    const live = rows.filter((o) => o.stage !== "DELIVERED" && !o.cancelledAt);
+    return [
+      { id: "all", label: "All orders", n: rows.length },
+      { id: "active", label: "Active", n: live.length },
+      { id: "unclaimed", label: "Waiting for partner", n: live.filter((o) => !o.partnerId).length },
+      { id: "moving", label: "On the way", n: live.filter((o) => ["PICKED_UP", "EN_ROUTE", "AT_DROP"].includes(o.stage)).length },
+      { id: "otp", label: "OTP pending", n: live.filter((o) => o.stage === "AT_DROP").length },
+      { id: "late", label: "Late fee", n: rows.filter((o) => o.lateFee > 0).length },
+      { id: "delivered", label: "Delivered", n: rows.filter((o) => o.stage === "DELIVERED").length },
+      { id: "cancelled", label: "Cancelled", n: rows.filter((o) => o.cancelledAt).length },
+    ];
+  }, [data]);
 
   const biz = useMemo(() => {
     if (!data) return null;
@@ -243,9 +291,10 @@ export default function AdminConsole() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="pill pill-brand">God mode</span>
             <Badge tone={data.database.configured ? (dbLive ? "mint" : "rose") : "grey"}>
-              {data.database.configured ? `postgres · ${data.database.health?.latencyMs ?? "?"}ms` : "local json"}
+              {`${data.database.backend} · ${data.database.writeMs ?? 0}ms write`}
             </Badge>
-            <Badge tone={data.email.configured ? "mint" : "grey"}>{data.email.configured ? "email live" : "email simulated"}</Badge>
+            <Badge tone={data.email.configured ? "mint" : "rose"}>{data.email.configured ? "gmail live" : "email off"}</Badge>
+            <Badge tone={data.ai?.configured ? "mint" : "rose"}>{data.ai?.configured ? "gemini live" : "ai off"}</Badge>
             <Badge tone={data.settings.openRuns ? "mint" : "rose"}>{data.settings.openRuns ? "runs open" : "runs paused"}</Badge>
             <Badge tone="grey">late fee {inr(data.settings.lateFee)}</Badge>
           </div>
@@ -255,7 +304,8 @@ export default function AdminConsole() {
             {data.totals.messages} messages · {data.totals.sessions} live sessions
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <RunClock compact lateFee={data.settings.lateFee} />
           <Link href="/" className="btn btn-ghost btn-sm">← Customer app</Link>
           <Link href="/delivery" className="btn btn-ghost btn-sm">Partner app</Link>
           <a href="/api/stats" className="btn btn-ghost btn-sm" target="_blank" rel="noreferrer">Stats JSON</a>
@@ -346,19 +396,30 @@ export default function AdminConsole() {
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--color-soft)]">Database</span>
                     <Badge tone={data.database.configured ? (dbLive ? "mint" : "rose") : "grey"}>
-                      {data.database.configured ? "postgres" : "json file"}
+                      {data.database.backend}
                     </Badge>
                   </div>
-                  {data.database.health && (
-                    <p className="text-[10px] text-[var(--color-faint)]">
-                      probe {data.database.health.latencyMs}ms {data.database.health.ok ? "· healthy" : `· ${data.database.health.error}`}
-                    </p>
-                  )}
-                  <div className="flex items-center justify-between">
-                    <span className="text-[var(--color-soft)]">Email</span>
-                    <Badge tone={data.email.configured ? "mint" : "grey"}>{data.email.mode}</Badge>
+                  <p className="text-[10px] text-[var(--color-faint)]">
+                    {data.database.persistent ? "committed to disk before each response" : "JSON fallback"} · last write{" "}
+                    {data.database.writeMs ?? 0}ms
+                  </p>
+                  <div className="mt-1 grid grid-cols-2 gap-1">
+                    {(data.database.tables ?? []).map((t) => (
+                      <span key={t.name} className="mono flex items-center justify-between rounded bg-white/4 px-1.5 py-0.5 text-[9px]">
+                        <span className="text-[var(--color-soft)]">{t.name}</span>
+                        <span className="tabular text-white">{t.rows}</span>
+                      </span>
+                    ))}
                   </div>
-                  <p className="break-all text-[10px] text-[var(--color-faint)]">{data.email.from}</p>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[var(--color-soft)]">Email</span>
+                    <Badge tone={data.email.configured ? "mint" : "rose"}>{data.email.mode}</Badge>
+                  </div>
+                  <p className="break-all text-[10px] text-[var(--color-faint)]">{data.email.from || "EMAIL_USER not set"}</p>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--color-soft)]">AI</span>
+                    <Badge tone={data.ai?.configured ? "mint" : "rose"}>{data.ai?.model ?? "gemini"}</Badge>
+                  </div>
                 </div>
               </div>
 
@@ -389,7 +450,7 @@ export default function AdminConsole() {
               { k: "Repeat rate", v: `${biz.repeatRate.toFixed(0)}%`, n: `${biz.buyers} of ${data.totals.users} ordered` },
               { k: "Paid", v: inr(data.totals.paid), n: "direct, no split" },
               { k: "Active", v: data.totals.active, n: `${biz.otpPending} awaiting OTP` },
-              { k: "Email delivery", v: `${data.totals.realMail}/${data.totals.mail}`, n: data.email.configured ? "real sends" : "simulated" },
+              { k: "Email delivery", v: `${data.totals.realMail}/${data.totals.mail}`, n: data.email.configured ? "real Gmail sends" : "email off" },
             ].map((s) => (
               <div key={s.k} className="panel p-4">
                 <p className="text-[9.5px] uppercase tracking-[0.14em] text-[var(--color-faint)]">{s.k}</p>
@@ -468,13 +529,13 @@ export default function AdminConsole() {
       {tab === "Orders" && (
         <div className="mt-5 space-y-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            {["all", "active", "late", "delivered", "cancelled"].map((f) => (
+            {orderFilters.map((f) => (
               <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className={`rounded-full border px-2.5 py-1 text-[10.5px] ${filter === f ? "border-[var(--color-brand)]/50 bg-[var(--color-brand)]/10 text-[var(--color-brand2)]" : "border-white/10 text-[var(--color-soft)]"}`}
+                key={f.id}
+                onClick={() => setFilter(f.id)}
+                className={`rounded-full border px-2.5 py-1 text-[10.5px] ${filter === f.id ? "border-[var(--color-brand)]/50 bg-[var(--color-brand)]/10 text-[var(--color-brand2)]" : "border-white/10 text-[var(--color-soft)]"}`}
               >
-                {f}
+                {f.label} <span className="tabular opacity-60">{f.n}</span>
               </button>
             ))}
             <span className="ml-auto text-[10.5px] text-[var(--color-faint)]">{visibleOrders.length} rows · live</span>
@@ -540,7 +601,7 @@ export default function AdminConsole() {
                       </td>
                       <td className="py-2">
                         <Badge tone={o.emailOk ? (o.emailSimulated ? "grey" : "mint") : "rose"}>
-                          {o.emailOk ? (o.emailSimulated ? "simulated" : "sent") : "failed"}
+                          {o.emailOk ? "sent" : "failed"}
                         </Badge>
                         {o.emailError && <p className="mt-1 max-w-[110px] text-[9px] text-[var(--color-rose)]">{o.emailError}</p>}
                       </td>
@@ -550,7 +611,7 @@ export default function AdminConsole() {
                             Advance
                           </button>
                           <button className="btn btn-ghost !px-2 !py-1 !text-[9.5px]" disabled={busy !== ""} onClick={() => act("/api/admin/orders", { id: o.id, action: "resend" }, "PATCH", "Receipt queued")}>
-                            Resend
+                            Gmail
                           </button>
                           <button className="btn btn-ghost !px-2 !py-1 !text-[9.5px]" disabled={busy !== ""} onClick={() => act("/api/admin/orders", { id: o.id, action: "pickupMail" }, "PATCH", "Handover mail")}>
                             Handover mail
@@ -715,7 +776,7 @@ export default function AdminConsole() {
               Send
             </button>
             <span className="text-[10px] text-[var(--color-faint)]">
-              {data.email.configured ? "Delivered through Resend." : "No key: renders in the outbox only."}
+              {data.email.configured ? "Delivered through Gmail SMTP, copied to the operator." : "EMAIL_USER is missing: renders in the outbox only."}
             </span>
           </div>
 
@@ -739,16 +800,14 @@ export default function AdminConsole() {
                       <td className="py-2 text-[10px] text-[var(--color-soft)]">{m.to}</td>
                       <td className="py-2"><Badge tone="grey">{m.kind}</Badge></td>
                       <td className="py-2">
-                        <Badge tone={m.ok ? (m.simulated ? "grey" : "mint") : "rose"}>
-                          {m.ok ? (m.simulated ? "simulated" : "sent") : "failed"}
-                        </Badge>
+                        <Badge tone={m.ok ? "mint" : "rose"}>{m.ok ? "sent" : "failed"}</Badge>
                       </td>
                       <td className="py-2 text-[9.5px] text-[var(--color-faint)]">{new Date(m.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</td>
                       <td className="px-3 py-2">
                         <div className="flex justify-end gap-1">
                           <button className="btn btn-ghost !px-2 !py-1 !text-[9.5px]" onClick={() => setPreview(m)}>Preview</button>
                           <button className="btn btn-ghost !px-2 !py-1 !text-[9.5px]" disabled={busy !== ""} onClick={() => act("/api/admin/mail", { id: m.id }, "POST", "Resent")}>
-                            Resend
+                            Gmail
                           </button>
                         </div>
                       </td>
@@ -891,6 +950,10 @@ export default function AdminConsole() {
                   <label htmlFor="ops-phone" className="text-[9.5px] uppercase tracking-[0.1em] text-[var(--color-faint)]">Ops phone</label>
                   <input id="ops-phone" className="field mt-0.5 !py-2 !text-[11.5px]" value={settings.opsPhone} onChange={(e) => setSettings({ ...settings, opsPhone: e.target.value })} />
                 </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="admin-email" className="text-[9.5px] uppercase tracking-[0.1em] text-[var(--color-faint)]">Operator copy inbox</label>
+                  <input id="admin-email" className="field mt-0.5 !py-2 !text-[11.5px]" placeholder="you@gmail.com" value={settings.adminEmail ?? ""} onChange={(e) => setSettings({ ...settings, adminEmail: e.target.value })} />
+                </div>
               </div>
               <div>
                 <label htmlFor="announce" className="text-[9.5px] uppercase tracking-[0.1em] text-[var(--color-faint)]">Banner announcement</label>
@@ -911,16 +974,10 @@ export default function AdminConsole() {
           <div className="panel p-5">
             <p className="text-[12.5px] font-semibold">Connections</p>
             <div className="mt-3 space-y-2 text-[11px]">
-              {[
-                { k: "DATABASE_URL", v: data.database.configured ? "connected" : "not set", on: data.database.configured },
-                { k: "RESEND_API_KEY", v: data.email.configured ? "live" : "not set", on: data.email.configured },
-                { k: "EMAIL_FROM", v: data.email.from, on: Boolean(data.email.replyTo) },
-                { k: "ADMIN_PASSWORD", v: "set in server env", on: true },
-                { k: "DELIVERY_PIN", v: "set in server env", on: true },
-              ].map((c) => (
-                <div key={c.k} className="flex items-center justify-between gap-2 border-b border-white/6 pb-1.5">
-                  <span className="mono text-[10px] text-[var(--color-soft)]">{c.k}</span>
-                  <Badge tone={c.on ? "mint" : "grey"}>{c.v}</Badge>
+              {(data.config?.requirements ?? []).map((r) => (
+                <div key={r.key} className="flex items-center justify-between gap-2 border-b border-white/6 pb-1.5">
+                  <span className="mono text-[10px] text-[var(--color-soft)]">{r.key}</span>
+                  <Badge tone={r.set ? "mint" : "rose"}>{r.set ? "set" : "missing"}</Badge>
                 </div>
               ))}
             </div>
@@ -942,6 +999,177 @@ export default function AdminConsole() {
             >
               Export everything (JSON)
             </button>
+          </div>
+        </div>
+      )}
+
+      {tab === "AI insights" && (
+        <div className="mt-5 grid gap-4 lg:grid-cols-[0.9fr_1.1fr]">
+          <div className="space-y-4">
+            <div className="panel p-5">
+              <div className="flex items-center justify-between">
+                <p className="text-[12.5px] font-semibold">Order mix by stage</p>
+                <Badge tone="grey">{data.totals.orders} total</Badge>
+              </div>
+              <div className="mt-3 space-y-1.5">
+                {["PLACED", "BATCHING", "COOKING", "RIDER_ASSIGNED", "PICKED_UP", "EN_ROUTE", "AT_DROP", "DELIVERED"].map((stage) => {
+                  const n = data.stageCounts?.[stage] ?? 0;
+                  const pct = data.totals.orders ? (n / data.totals.orders) * 100 : 0;
+                  return (
+                    <div key={stage} className="flex items-center gap-2 text-[10.5px]">
+                      <span className="w-[104px] shrink-0 text-[var(--color-soft)]">{stage.replace("_", " ").toLowerCase()}</span>
+                      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/8">
+                        <span className="block h-full gradient-brand" style={{ width: `${pct}%` }} />
+                      </span>
+                      <span className="tabular w-6 text-right text-white">{n}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="panel p-5">
+              <p className="text-[12.5px] font-semibold">What the analyst can see</p>
+              <div className="mt-2 space-y-1.5 text-[10.5px] text-[var(--color-soft)]">
+                <div className="flex justify-between"><span>GMV</span><span className="tabular text-white">{inr(data.totals.gmv)}</span></div>
+                <div className="flex justify-between"><span>Late fees collected</span><span className="tabular text-white">{inr(data.totals.lateFees)}</span></div>
+                <div className="flex justify-between"><span>Unclaimed / moving runs</span><span className="tabular text-white">{data.totals.active}</span></div>
+                <div className="flex justify-between"><span>Failed emails</span><span className="tabular text-white">{data.totals.failedMail ?? 0}</span></div>
+                <div className="flex justify-between"><span>Riders on a run</span><span className="tabular text-white">{data.totals.partnersOnRun}/{data.totals.partners}</span></div>
+              </div>
+            </div>
+          </div>
+
+          <AiPanel
+            portal="admin"
+            title="Operations analyst"
+            hint="reads the live tables, names the next action"
+            context={{
+              totals: data.totals,
+              stageCounts: data.stageCounts ?? {},
+              settings: data.settings,
+              partners: data.partners.map((p) => ({ name: p.name, status: p.status, activeOrders: p.activeOrders, zone: p.zone })),
+              recentOrders: data.orders.slice(0, 12).map((o) => ({
+                code: o.code, stage: o.stage, total: o.total, slot: o.slotLabel, partner: o.partnerName ?? null, lateFee: o.lateFee,
+              })),
+              failedEmails: data.mail.filter((m) => !m.ok).slice(0, 5).map((m) => ({ to: m.to, subject: m.subject, error: m.error })),
+            }}
+            suggestions={["What needs attention now?", "Is the late fee working?", "Which run is at risk?", "Summarise today for my handover"]}
+          />
+        </div>
+      )}
+
+      {tab === "Audit" && (
+        <div className="mt-5 panel overflow-hidden">
+          <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
+            <div>
+              <p className="text-[12.5px] font-semibold">Database event log</p>
+              <p className="text-[10px] text-[var(--color-faint)]">Append-only rows in the audit table · sign-ins, orders, claims, OTPs, emails, settings</p>
+            </div>
+            <Badge tone="grey">{data.audit?.length ?? 0} latest</Badge>
+          </div>
+          <div className="max-h-[68vh] overflow-y-auto">
+            <table className="w-full text-left text-[11px]">
+              <thead className="sticky top-0 bg-[#0b0c11] text-[9px] uppercase tracking-[0.1em] text-[var(--color-faint)]">
+                <tr className="border-b border-white/8">
+                  <th className="px-4 py-2">When</th>
+                  <th className="py-2">Actor</th>
+                  <th className="py-2">Action</th>
+                  <th className="py-2">Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data.audit ?? []).map((a) => (
+                  <tr key={a.id} className="border-b border-white/5">
+                    <td className="mono px-4 py-1.5 text-[9.5px] text-[var(--color-faint)]">{clock(a.at)}</td>
+                    <td className="py-1.5 text-[10.5px]">{a.actor}</td>
+                    <td className="py-1.5"><Badge tone={a.action.includes("otp-failed") ? "rose" : "grey"}>{a.action}</Badge></td>
+                    <td className="py-1.5 text-[10.5px] text-[var(--color-soft)]">{a.detail}</td>
+                  </tr>
+                ))}
+                {(data.audit ?? []).length === 0 && (
+                  <tr><td colSpan={4} className="px-4 py-8 text-center text-[11px] text-[var(--color-faint)]">No events yet. Place an order or claim a run.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === "Setup" && (
+        <div className="mt-5 grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
+          <div className="panel overflow-hidden">
+            <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
+              <div>
+                <p className="text-[12.5px] font-semibold">Required configuration</p>
+                <p className="text-[10px] text-[var(--color-faint)]">{data.config?.summary ?? "Reading the environment…"}</p>
+              </div>
+              <Badge tone={data.config?.ready ? "mint" : "rose"}>{data.config?.ready ? "all set" : `${data.config?.missing.length ?? 0} missing`}</Badge>
+            </div>
+            <div className="divide-y divide-white/6">
+              {(data.config?.requirements ?? []).map((r) => (
+                <div key={r.key} className="px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`h-1.5 w-1.5 rounded-full ${r.set ? "bg-[var(--color-mint)]" : "bg-[var(--color-rose)]"}`} />
+                    <span className="mono text-[11px] font-semibold">{r.key}</span>
+                    <span className="text-[9.5px] uppercase tracking-[0.1em] text-[var(--color-faint)]">{r.group}</span>
+                    <Badge tone={r.set ? "mint" : "rose"}>{r.set ? "set" : "missing"}</Badge>
+                  </div>
+                  <p className="mt-1 text-[10.5px] text-[var(--color-soft)]">{r.powers}</p>
+                  {!r.set && (
+                    <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-[10px] leading-relaxed text-[var(--color-faint)]">
+                      {r.steps.map((s) => <li key={s}>{s}</li>)}
+                    </ol>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="panel p-4">
+              <p className="text-[12.5px] font-semibold">Live tables</p>
+              <p className="mono mt-0.5 break-all text-[9px] text-white/30">{data.database.file}</p>
+              <div className="mt-2 space-y-1">
+                {(data.database.tables ?? []).map((t) => (
+                  <div key={t.name} className="flex items-center justify-between text-[10.5px]">
+                    <span className="mono text-[var(--color-soft)]">{t.name}</span>
+                    <span className="tabular text-white">{t.rows} rows</span>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 text-[9.5px] text-[var(--color-faint)]">
+                {data.database.persistent ? "SQLite · WAL · committed before each response" : "JSON fallback in this runtime"}
+              </p>
+            </div>
+
+            <div className="panel p-4">
+              <p className="text-[12.5px] font-semibold">Send a test email</p>
+              <p className="mt-1 text-[10px] text-[var(--color-soft)]">Goes to the operator inbox. Uses the real Gmail transport.</p>
+              <button
+                className="btn btn-primary btn-sm mt-2 w-full"
+                disabled={busy !== "" || !data.email.configured}
+                onClick={async () => {
+                  setBusy("test-mail");
+                  try {
+                    const res = await fetch("/api/admin/mail", {
+                      method: "POST",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({ to: data.email.adminCopy || data.email.from, kind: "receipt" }),
+                    });
+                    const j = await res.json();
+                    setToast(j.ok ? "Test email sent" : `Failed: ${j.error ?? "unknown"}`);
+                  } finally {
+                    setBusy("");
+                  }
+                }}
+              >
+                {busy === "test-mail" ? "Sending…" : data.email.configured ? "Send test email" : "Set EMAIL_USER first"}
+              </button>
+              <Link href="/setup" className="mt-2 block text-center text-[10px] text-[var(--color-brand2)] underline">
+                Public setup guide →
+              </Link>
+            </div>
           </div>
         </div>
       )}

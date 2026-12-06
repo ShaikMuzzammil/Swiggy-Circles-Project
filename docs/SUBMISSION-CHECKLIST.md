@@ -35,7 +35,7 @@ Full source: `app/`, `components/`, `lib/`, `public/`, `tools/`, `docs/`, README
 - [ ] Start the app: place one order, track it, then sign in to `/delivery` and complete the OTP.
 - [ ] Sign in as `arjun@campus.edu` / `circles123`; confirm history and saved dishes.
 - [ ] Check `/admin` with a changed `ADMIN_PASSWORD` on the deployed host.
-- [ ] If deploying: Postgres, `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, `DELIVERY_PIN`, verified Resend domain.
+- [ ] Before deploying: `EMAIL_USER`, `EMAIL_PASS`, `GEMINI_API_KEY`, `SESSION_SECRET`, `ADMIN_PASSWORD`, `DELIVERY_PIN`, `ADMIN_EMAIL`. Open `/setup` — every row must be green.
 - [ ] Re-read the competition rule on public publishing.
 
 ## Numbers consistency

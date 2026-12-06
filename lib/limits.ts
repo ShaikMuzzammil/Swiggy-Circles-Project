@@ -20,6 +20,8 @@ export const LIMITS = {
   orderCooldownSec: 20,
   /** Sign-in / sign-up attempts per IP per 5 minutes. */
   authAttempts: 12,
+  /** AI calls per IP per 5 minutes, so the Gemini key cannot be drained. */
+  aiPer5Min: 30,
   /** Orders the single demo partner account may hold in one go. */
   partnerRuns: 3,
   /** Browser demo partner PIN length. */

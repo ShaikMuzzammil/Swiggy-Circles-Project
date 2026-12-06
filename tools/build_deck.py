@@ -340,11 +340,11 @@ def slide_journey(prs):
 
     apps = [
         ("CUSTOMER", "Student app", ORANGE,
-         ["Menu: 12 kitchens, 72 dishes", "Timed runs + late fee", "Direct UPI/card checkout", "Live map, chat, OTP, receipt"]),
+         ["Menu: 12 kitchens, 72 dishes", "Live cut-off clock + late fee", "Direct UPI/card checkout", "Live map, km/ETA, chat, OTP"]),
         ("PARTNER", "Rider app", MINT,
-         ["Phone + PIN sign-in", "Open-run pool; atomic claim", "GPS share + stage updates", "Per-order chat + OTP entry"]),
+         ["Phone + PIN sign-in", "Open-run pool; atomic claim", "GPS, notify, stage, OTP", "Per-order chat + earnings"]),
         ("ADMIN", "God mode", VIOLET,
-         ["Password-gated control room", "Assign, advance, cancel, resend", "Fleet, messages, outbox", "Late fee, pause switch, exports"]),
+         ["Password-gated control room", "Order categories: unclaimed to OTP", "Fleet, messages, Gmail outbox", "Audit log, AI analyst, exports"]),
     ]
     x = M
     for tag, name, col, rows in apps:
@@ -357,7 +357,7 @@ def slide_journey(prs):
             oval(s, x + 0.22, y + 0.07, 0.07, col)
             text(s, x + 0.4, y, 3.3, 0.22, row, 8.2, SOFT, SANS)
             y += 0.32
-        text(s, x + 0.2, 4.92, 3.5, 0.32, "LIVE IN PROTOTYPE", 6.6, FAINT, SANS, True, track=80)
+        text(s, x + 0.2, 4.92, 3.5, 0.32, "LIVE · SQLITE · GMAIL · GEMINI", 6.1, FAINT, SANS, True, track=50)
         x += 4.06
 
     # run timeline
@@ -390,8 +390,10 @@ def slide_journey(prs):
              "disappears for every other partner — the claim is atomic on the server. They can share GPS, advance " \
              "their own orders, message each student and type the OTP at the counter. The admin console is a " \
              "password-gated control room: every order, the fleet, every message, the email outbox, customer " \
-             "accounts, the late fee, the pause switch and CSV exports. One backend, one pricing engine, one SSE " \
-             "stream.")
+             "accounts, the late fee, the pause switch and CSV exports. Every action is a row in a real SQLite " \
+             "database, every receipt and rider alert is a real Gmail send copied to the operator, and the copilot, " \
+             "rider assistant and admin analyst all run on Gemini with verified numbers. One backend, one pricing " \
+             "engine, one SSE stream — an OTP typed by the rider appears in the student's tracker within a second.")
 
 
 # ─── slide 4 · business impact ──────────────────────────────────────────────

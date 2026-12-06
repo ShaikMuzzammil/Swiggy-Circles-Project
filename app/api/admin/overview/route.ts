@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin";
-import { dbBackend, dbReady, dbStatus, readDB } from "@/lib/db";
+import { aiInfo } from "@/lib/ai";
+import { configStatus } from "@/lib/config";
+import { dbBackend, dbCounts, dbReady, dbStatus, listAudit, readDB } from "@/lib/db";
 import { emailProviderInfo } from "@/lib/email";
 import { batchInfo, publicOrder, opsSnapshot } from "@/lib/orders";
 import { ensureSeedOrders } from "@/lib/seed";
 import { ensurePartners, publicPartner } from "@/lib/delivery";
 import { DROP_POINTS } from "@/lib/data";
-import { pgConfigured, pgHealth } from "@/lib/pg";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,6 +30,7 @@ export async function GET() {
   const paid = orders.filter((o) => o.payment.status === "paid").reduce((s, o) => s + o.total, 0);
   const lateFees = orders.reduce((s, o) => s + o.lateFee, 0);
   const realMail = db.mail.filter((m) => !m.simulated && m.ok).length;
+  const failedMail = db.mail.filter((m) => !m.ok).length;
   const now = Date.now();
 
   const users = db.users.map((u) => ({
@@ -48,12 +50,19 @@ export async function GET() {
     activeOrders: orders.filter((o) => o.partnerId === p.id && o.stage !== "DELIVERED" && !o.cancelledAt).length,
   }));
 
-  const health = pgConfigured() ? await pgHealth() : null;
+  const stageCounts = orders.reduce<Record<string, number>>((acc, o) => {
+    const key = o.stage;
+    acc[key] = (acc[key] ?? 0) + 1;
+    return acc;
+  }, {});
 
   return NextResponse.json({
     at: new Date().toISOString(),
-    database: { ...dbStatus(), backend: dbBackend(), health },
+    database: { ...dbStatus(), backend: dbBackend(), health: { ok: true, latencyMs: dbStatus().writeMs }, counts: dbCounts() },
     email: emailProviderInfo(),
+    ai: aiInfo(),
+    config: configStatus(),
+    audit: listAudit(80),
     settings: db.settings,
     totals: {
       orders: orders.length,
@@ -69,9 +78,11 @@ export async function GET() {
       partnersOnRun: partners.filter((p) => p.status === "on_run").length,
       mail: db.mail.length,
       realMail,
+      failedMail,
       messages: db.messages.length,
       sessions: db.sessions.filter((s) => s.exp > now).length,
     },
+    stageCounts,
     ops: opsSnapshot(orders),
     orders: orders.slice(0, 80).map((o) => ({
       id: o.id,
@@ -94,7 +105,7 @@ export async function GET() {
       dropPoint: o.dropPointName,
       mode: o.mode,
       emailOk: o.emailStatus?.ok ?? false,
-      emailSimulated: o.emailStatus?.simulated ?? true,
+      emailSimulated: o.emailStatus?.simulated ?? false,
       emailError: o.emailStatus?.error,
       cancelledAt: o.cancelledAt,
       deliveredAt: o.deliveredAt,

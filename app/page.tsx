@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { NextRun } from "@/components/NextRun";
+import { RunClock } from "@/components/RunClock";
 import { RestaurantCard } from "@/components/RestaurantCard";
 import { useCircle } from "@/lib/store";
 import { useLive } from "@/lib/useLive";
@@ -101,7 +102,8 @@ export default function HomePage() {
               )}
             </div>
 
-            <div className="mt-6">
+            <div className="mt-6 space-y-3">
+              <RunClock />
               <NextRun />
             </div>
           </div>

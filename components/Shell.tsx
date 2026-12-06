@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useCircle } from "@/lib/store";
 import { useLive } from "@/lib/useLive";
 import { inr } from "@/lib/format";
+import { RunClock } from "./RunClock";
+import { SetupStrip } from "./SetupStrip";
 
 // Four things a student actually does. Everything else lives under "More" so
 // the header stays quiet — the product should feel small even though it is big.
@@ -108,6 +110,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   if (pathname.startsWith("/delivery") || pathname.startsWith("/admin")) {
     return (
       <div className="flex min-h-screen flex-col">
+        <SetupStrip />
         <div className="sticky top-0 z-40 border-b border-white/8 bg-[#07070a]/85 backdrop-blur-xl">
           <div className="mx-auto flex h-12 w-full max-w-[1440px] items-center gap-3 px-4 sm:px-6">
             <Link href="/" className="flex items-center gap-2">
@@ -120,6 +123,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
               {pathname.startsWith("/admin") ? "admin app" : "partner app"}
             </span>
             <div className="ml-auto flex items-center gap-1 text-[11px]">
+              <span className="mr-2 hidden sm:block">
+                <RunClock compact />
+              </span>
               <Link href="/store" className={`rounded-full px-2.5 py-1 ${!pathname.startsWith("/admin") && !pathname.startsWith("/delivery") ? "bg-white/10" : "text-[var(--color-soft)]"}`}>
                 Customer
               </Link>
@@ -139,6 +145,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <SetupStrip />
       <header className="sticky top-0 z-40 border-b border-white/8 bg-[#07070a]/80 backdrop-blur-xl">
         <div className="mx-auto flex h-16 w-full max-w-[1240px] items-center gap-3 px-4 sm:px-6">
           <Link href="/" className="group flex shrink-0 items-center gap-2.5">
@@ -201,6 +208,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            <span className="hidden lg:block">
+              <RunClock compact />
+            </span>
             <button
               onClick={() => setPalette(true)}
               className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/4 px-3 py-1.5 text-[11.5px] text-[var(--color-soft)] transition hover:border-white/20 hover:text-white sm:flex"

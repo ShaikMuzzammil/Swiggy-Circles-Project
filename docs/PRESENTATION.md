@@ -6,7 +6,7 @@ Six minutes, five slides, one live prototype. Every number here matches the app.
 - **Live prototype:** `npm run start`, then open `/store`
 - **Student demo:** `arjun@campus.edu` / `circles123`
 - **Partner demo:** `9000041122` / `rider123`
-- **Admin demo:** `/admin` · `circles2026`
+- **Admin demo:** `/admin` · your `ADMIN_PASSWORD` (no default exists in the source)
 
 ---
 
@@ -122,9 +122,9 @@ If the network fails, the seeded live orders keep the tracker, partner pool and 
 
 **"Regulatory / Swiggy approval?"** Private preview only. Nothing is published publicly without written approval; no Swiggy asset is used beyond concept framing.
 
-**"What did you actually build?"** Three apps — customer, partner, admin — on one Next.js backend: scrypt auth, durable sessions, Postgres or JSON, SSE, 72 dishes, checkout, maps, chat, OTP, email outbox, CSV exports.
+**"What did you actually build?"** Three apps — customer, partner, admin — on one Next.js backend: scrypt auth, durable SQLite sessions, SSE, real Gmail SMTP receipts and OTPs copied to the operator, Gemini in all three portals, live GPS with distance/ETA, an append-only audit table, 72 dishes, checkout, maps, chat, CSV exports.
 
-**"What is not real?"** Payments and rider movement are simulated. Email is real with a Resend key, otherwise rendered in the outbox. MCP runs its deterministic simulator without a token. All labelled in the UI.
+**"What is not real?"** Payments and the Swiggy MCP session are simulated. Email and Gemini are real and require the keys listed on `/setup` — there is no silent simulation; a missing key is shown in every header. GPS falls back to simulated pings only when the browser blocks location.
 
 ---
 

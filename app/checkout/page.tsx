@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useCircle, lineDetails } from "@/lib/store";
 import { KV } from "@/components/ui";
 import { Countdown } from "@/components/Countdown";
+import { RunClock } from "@/components/RunClock";
 import { QuotePanel } from "@/components/QuotePanel";
 import { COUPONS, DROP_POINTS } from "@/lib/data";
 import { inr, clock } from "@/lib/format";
@@ -123,6 +124,10 @@ export default function CheckoutPage() {
         <Link href="/store" className="btn btn-ghost btn-sm">
           ← Add more dishes
         </Link>
+      </div>
+
+      <div className="mt-4">
+        <RunClock lateFee={lateFee || 25} />
       </div>
 
       <div className="mt-5 grid grid-cols-3 gap-2">
@@ -430,8 +435,8 @@ export default function CheckoutPage() {
               </button>
             )}
             <p className="mt-2 text-center text-[9.5px] leading-relaxed text-[var(--color-faint)]">
-              Prototype · no money moves. Places a simulated order through the Swiggy MCP path and emails a real receipt if{" "}
-              <span className="mono">RESEND_API_KEY</span> is set.
+              Prototype · no money moves. The order, OTP and session are written to the database before this page changes, and
+              the receipt is emailed through Gmail SMTP to you and to the operator.
             </p>
           </div>
 
@@ -485,15 +490,31 @@ function Confirmation({ order, onTrack }: { order: PublicOrder; onTrack: () => v
             ))}
           </div>
 
-          <div className="mt-4 rounded-xl border border-white/8 bg-black/20 p-3 text-left">
-            <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Receipt</p>
-            <p className="mt-1 text-[11px] text-[var(--color-soft)]">
-              {order.emailStatus.ok
-                ? order.emailStatus.simulated
-                  ? "Rendered in the demo mailbox — connect Resend to send it for real."
-                  : `Emailed to ${order.emailStatus.to}.`
-                : `Email pending: ${order.emailStatus.error ?? "queued"}`}
-            </p>
+          <div className="mx-auto mt-4 grid max-w-lg gap-2 text-left sm:grid-cols-2">
+            <div className="rounded-xl border border-white/8 bg-black/20 p-3">
+              <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Receipt</p>
+              <p className={`mt-1 text-[11px] ${order.emailStatus.ok ? "text-[var(--color-mint)]" : "text-[var(--color-rose)]"}`}>
+                {order.emailStatus.ok ? `Emailed to ${order.emailStatus.to}` : `Not sent: ${order.emailStatus.error ?? "email is not configured"}`}
+              </p>
+              <p className="mt-1 text-[9.5px] text-[var(--color-faint)]">A copy goes to the operator inbox, never the other way round.</p>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-black/20 p-3">
+              <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Privacy after ordering</p>
+              <p className="mt-1 text-[10.5px] leading-relaxed text-[var(--color-soft)]">
+                Your name, email and OTP are visible only to you, your assigned rider and the password-gated ops desk. Other
+                students only see that a batch is moving.
+              </p>
+            </div>
+          </div>
+
+          <div className="mx-auto mt-4 max-w-lg rounded-xl border border-white/8 bg-black/20 p-4 text-left">
+            <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">What happens next</p>
+            <ol className="mt-2 space-y-1.5 text-[10.5px] leading-relaxed text-[var(--color-soft)]">
+              <li><b className="text-white">1.</b> The kitchen batch stays open until the cut-off, then seals your dishes.</li>
+              <li><b className="text-white">2.</b> A partner claims the whole run; you get their name, vehicle and phone by email.</li>
+              <li><b className="text-white">3.</b> Watch the live map, distance and ETA, and chat with the rider in the tracker.</li>
+              <li><b className="text-white">4.</b> Read the 4-digit OTP at the drop point. The order closes only when the rider types it.</li>
+            </ol>
           </div>
 
           <div className="mt-6 flex flex-wrap justify-center gap-2">

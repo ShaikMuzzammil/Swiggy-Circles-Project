@@ -5,7 +5,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLive, type PartnerProfile } from "@/lib/useLive";
 import { MapLive } from "@/components/MapLive";
 import { StatusPill } from "@/components/ui";
+import { RunClock } from "@/components/RunClock";
+import { AiPanel } from "@/components/AiPanel";
 import { inr, clock } from "@/lib/format";
+import { metresLabel } from "@/lib/geo";
 import type { ChatMessage, PublicOrder } from "@/lib/types";
 
 const DEMO = [
@@ -27,6 +30,8 @@ export default function DeliveryApp() {
   const [draft, setDraft] = useState("");
   const [sharing, setSharing] = useState(false);
   const watchRef = useRef<number | null>(null);
+  const simRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [gpsNote, setGpsNote] = useState("");
 
   const { orders, runs, connected } = useLive("delivery", { enabled: Boolean(partner) });
   const myOrders = useMemo(
@@ -67,6 +72,7 @@ export default function DeliveryApp() {
       if (watchRef.current !== null && typeof navigator !== "undefined") {
         navigator.geolocation.clearWatch(watchRef.current);
       }
+      if (simRef.current) clearInterval(simRef.current);
     };
   }, []);
 
@@ -179,29 +185,51 @@ export default function DeliveryApp() {
   function toggleSharing() {
     if (sharing) {
       if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
+      if (simRef.current) clearInterval(simRef.current);
       watchRef.current = null;
+      simRef.current = null;
       setSharing(false);
+      setGpsNote("");
       return;
     }
     setSharing(true);
-    // Real GPS when the browser allows it; otherwise a steady simulated ping so
-    // the customer's map still moves during a screen-share demo.
+    setGpsNote("Starting GPS…");
+    // Real GPS when the browser allows it; a steady simulated ping otherwise so
+    // the customer's map and distance still move during a screen-share demo.
     if (typeof navigator !== "undefined" && "geolocation" in navigator) {
       watchRef.current = navigator.geolocation.watchPosition(
-        (pos) => void ping(pos.coords.latitude, pos.coords.longitude),
-        () => {
-          if (!current) return;
-          void ping(current.riderLat + 0.0007, current.riderLng + 0.0005);
+        (pos) => {
+          setGpsNote(`Real GPS · ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
+          void ping(pos.coords.latitude, pos.coords.longitude);
         },
+        () => setGpsNote("Location blocked by the browser · using simulated pings"),
         { enableHighAccuracy: true, maximumAge: 4000, timeout: 8000 }
       );
+    } else {
+      setGpsNote("No geolocation in this browser · using simulated pings");
     }
-    const t = setInterval(() => {
+    simRef.current = setInterval(() => {
       if (!current) return;
       void ping(current.riderLat + (Math.random() - 0.2) * 0.0009, current.riderLng + 0.0006);
     }, 6000);
-    // Keep the interval id on the same ref slot so sign-out stops it.
-    (watchRef as unknown as { sim?: ReturnType<typeof setInterval> }).sim = t;
+  }
+
+  async function notifyStudent(orderId: string) {
+    setBusy(`notify:${orderId}`);
+    try {
+      const res = await fetch("/api/delivery/update", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "notify", orderId }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j?.error ?? "Could not notify");
+      setToast(j.ok ? "Student emailed with your live position and ETA" : `Email failed: ${j.error ?? "email not configured"}`);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Could not notify");
+    } finally {
+      setBusy("");
+    }
   }
 
   if (partner === undefined) {
@@ -286,7 +314,8 @@ export default function DeliveryApp() {
             {partner.vehicle} · {partner.zone} · ★ {partner.rating}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <RunClock compact />
           <button onClick={toggleSharing} className={`btn btn-sm ${sharing ? "btn-primary" : "btn-ghost"}`}>
             {sharing ? "Sharing GPS" : "Share live GPS"}
           </button>
@@ -297,6 +326,7 @@ export default function DeliveryApp() {
       </div>
 
       {toast && <p className="mt-3 rounded-xl border border-[var(--color-brand)]/30 bg-[var(--color-brand)]/10 px-3 py-2 text-[11px] text-[var(--color-brand2)]">{toast}</p>}
+      {gpsNote && <p className="mono mt-1 text-[9.5px] text-[var(--color-faint)]">{gpsNote}</p>}
 
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
@@ -380,7 +410,10 @@ export default function DeliveryApp() {
                           {o.userName} · {o.dropPointName.split("—")[0]}
                         </p>
                         <p className="text-[10px] text-[var(--color-faint)]">
-                          {o.itemCount} items · {o.code} · paid {inr(o.total)}
+                          {o.itemCount} items · {o.code} · paid {inr(o.total)} ·{" "}
+                          <span className="text-[var(--color-soft)]">
+                            {metresLabel(o.riderDistanceKm)} · ~{o.riderEtaMins} min
+                          </span>
                         </p>
                       </button>
                       <StatusPill stage={o.stage} />
@@ -397,6 +430,15 @@ export default function DeliveryApp() {
                           {s === "PICKED_UP" ? "Picked up" : s === "EN_ROUTE" ? "On the way" : "At drop"}
                         </button>
                       ))}
+                      {o.stage !== "DELIVERED" && (
+                        <button
+                          onClick={() => notifyStudent(o.id)}
+                          disabled={busy !== ""}
+                          className="rounded-md border border-[var(--color-mint)]/30 bg-[var(--color-mint)]/8 px-2 py-1 text-[9.5px] text-[var(--color-mint)] hover:border-[var(--color-mint)]/60 disabled:opacity-30"
+                        >
+                          {busy === `notify:${o.id}` ? "sending…" : "Notify student"}
+                        </button>
+                      )}
                       {o.stage !== "DELIVERED" && (
                         <div className="ml-auto flex items-center gap-1">
                           <input
@@ -462,13 +504,34 @@ export default function DeliveryApp() {
         </div>
 
         <div className="space-y-4">
+          <AiPanel
+            portal="delivery"
+            title="Rider assistant"
+            hint="drop order, student message, OTP caution"
+            context={{
+              partner: { name: partner.name, zone: partner.zone, vehicle: partner.vehicle, rating: partner.rating },
+              sharingGps: sharing,
+              activeDrops: active.map((o) => ({
+                code: o.code,
+                student: o.userName,
+                dropPoint: o.dropPointName,
+                distanceKm: o.riderDistanceKm,
+                etaMins: o.riderEtaMins,
+                stage: o.stage,
+                items: o.itemCount,
+              })),
+              note: "OTPs are only with students. Never ask anyone to send an OTP by chat.",
+            }}
+            suggestions={["Which drop first?", "Draft a message to the next student", "What if the OTP is wrong?"]}
+          />
+
           <div className="panel p-4">
             <p className="text-[12.5px] font-semibold">How a drop works</p>
             <ol className="mt-2 space-y-2 text-[10.5px] leading-relaxed text-[var(--color-soft)]">
               <li>1. Claim the run from the pool. It vanishes for every other partner immediately.</li>
               <li>2. Mark picked up when the kitchen hands you the sealed bags.</li>
               <li>3. Start sharing GPS so the student sees you move.</li>
-              <li>4. At the drop point, ask for the 4-digit OTP and verify. The order closes.</li>
+              <li>4. At the drop point, tap Notify student, then type the 4-digit OTP they read out. The order closes and the customer app updates instantly.</li>
             </ol>
           </div>
 
