@@ -1,4 +1,4 @@
-import { ASSUMPTIONS, COUPONS, findItem } from "./data";
+import { ASSUMPTIONS, COUPONS, findItem, findRestaurant } from "./data";
 import type { CartLine, FulfilmentMode, Quote } from "./types";
 
 // ─── The pricing engine ──────────────────────────────────────────────────────
@@ -15,6 +15,53 @@ const PLATFORM_FEE = 4;
 const GST_RATE = 0.05;
 export const FEE_FLOOR = 9;
 export const DEFAULT_LATE_FEE = 25;
+
+// ─── Run economics a student can understand ─────────────────────────────────
+// A campus run is cheap because one rider carries many orders. The price only
+// moves for a reason the student can see: a tiny basket costs the same trip as
+// a full one, a kitchen across town burns rider time, and a dish cooked to
+// order holds the whole batch. The cut-off fee is passed in from the run.
+export const SMALL_BASKET_MIN = 199;
+export const SMALL_BASKET_FEE = 15;
+export const LONG_DISTANCE_KM = 10;
+export const LONG_DISTANCE_FEE = 12;
+export const FRESH_COOK_MINS = 18;
+export const FRESH_COOK_FEE = 8;
+
+export interface Surcharge {
+  key: string;
+  label: string;
+  amount: number;
+  detail: string;
+}
+
+/** The same rules the checkout shows, in one place for server and client. */
+export const RUN_RULES = [
+  {
+    key: "small-basket",
+    title: "Small basket",
+    amount: SMALL_BASKET_FEE,
+    detail: `A cart under \u20b9${SMALL_BASKET_MIN} still takes a full rider stop. Add \u20b9${SMALL_BASKET_FEE}, or add a dish and the fee disappears.`,
+  },
+  {
+    key: "long-distance",
+    title: "Long-distance kitchen",
+    amount: LONG_DISTANCE_FEE,
+    detail: `A kitchen over ${LONG_DISTANCE_KM} km from campus gets \u20b9${LONG_DISTANCE_FEE} for the extra rider time.`,
+  },
+  {
+    key: "fresh-cook",
+    title: "Fresh-cook priority",
+    amount: FRESH_COOK_FEE,
+    detail: `A dish that needs ${FRESH_COOK_MINS}+ minutes is cooked to order, not held in the batch. \u20b9${FRESH_COOK_FEE}.`,
+  },
+  {
+    key: "late-window",
+    title: "Missed the cut-off",
+    amount: DEFAULT_LATE_FEE,
+    detail: `Joining after the kitchen seals adds \u20b9${DEFAULT_LATE_FEE}, so the kitchen can start a fresh batch for you.`,
+  },
+] as const;
 
 export function unlockLadder(uniqueItems: number, itemTotal: number) {
   return [
@@ -84,6 +131,7 @@ export function buildQuote({
       uniqueItems: 0,
       itemCount: 0,
       batchSize,
+      surcharges: [],
       unlocks: unlockLadder(0, 0),
       soloTotal: 0,
       saved: 0,
@@ -97,10 +145,44 @@ export function buildQuote({
 
   const unlocks = unlockLadder(uniqueItems, itemTotal);
   const deliveryFee = feeFor(mode, uniqueItems, itemTotal);
-  const gst = Math.round((itemTotal + deliveryFee + lateFee + PLATFORM_FEE) * GST_RATE * 100) / 100;
+
+  // Only charge an add-on when the basket actually triggers the reason. Every
+  // line is itemised on the bill, so the total never has an unexplained rupee.
+  const farthestKm = Math.max(
+    ...priced.map((l) => findRestaurant(l.restaurantId)?.distanceKm ?? 0)
+  );
+  const cookedToOrder = priced.some((l) => (l.item?.prepMins ?? 0) >= FRESH_COOK_MINS);
+  const surcharges: Surcharge[] = [];
+  if (itemTotal < SMALL_BASKET_MIN) {
+    surcharges.push({
+      key: "small-basket",
+      label: "Small-basket stop",
+      amount: SMALL_BASKET_FEE,
+      detail: `Under \u20b9${SMALL_BASKET_MIN} in one cart`,
+    });
+  }
+  if (farthestKm > LONG_DISTANCE_KM) {
+    surcharges.push({
+      key: "long-distance",
+      label: "Long-distance kitchen",
+      amount: LONG_DISTANCE_FEE,
+      detail: `${farthestKm.toFixed(1)} km from campus`,
+    });
+  }
+  if (cookedToOrder) {
+    surcharges.push({
+      key: "fresh-cook",
+      label: "Fresh-cook priority",
+      amount: FRESH_COOK_FEE,
+      detail: `A dish needs ${FRESH_COOK_MINS}+ min, cooked to order`,
+    });
+  }
+  const surchargeTotal = surcharges.reduce((s, x) => s + x.amount, 0);
+
+  const gst = Math.round((itemTotal + deliveryFee + lateFee + surchargeTotal + PLATFORM_FEE) * GST_RATE * 100) / 100;
   const discount = couponDiscount(coupon, itemTotal);
   const total =
-    Math.round((itemTotal + deliveryFee + lateFee + PLATFORM_FEE + gst + tip - discount) * 100) / 100;
+    Math.round((itemTotal + deliveryFee + lateFee + surchargeTotal + PLATFORM_FEE + gst + tip - discount) * 100) / 100;
 
   // The counterfactual: this basket delivered on its own, at the door, with no
   // run and no unlock. Used to show what the batch actually saved.
@@ -121,6 +203,7 @@ export function buildQuote({
     uniqueItems,
     itemCount,
     batchSize,
+    surcharges,
     unlocks,
     soloTotal,
     saved: Math.max(0, Math.round((soloTotal - total) * 100) / 100),

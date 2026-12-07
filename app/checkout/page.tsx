@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useCircle, lineDetails } from "@/lib/store";
 import { Countdown } from "@/components/Countdown";
 import { RunClock } from "@/components/RunClock";
+import { RunRules } from "@/components/RunRules";
 import { COUPONS, DROP_POINTS } from "@/lib/data";
 import { inr, clock } from "@/lib/format";
 import { listSlots } from "@/lib/slots";
@@ -160,6 +161,9 @@ export default function CheckoutPage() {
         {quote.platformFee > 0 && <Row k="Platform fee" v={inr(quote.platformFee)} />}
         {quote.tip > 0 && <Row k="Rider tip" v={inr(quote.tip)} />}
         {quote.lateFee > 0 && <Row k="Late-window fee" v={inr(quote.lateFee)} tone="rose" />}
+        {quote.surcharges.map((s) => (
+          <Row key={s.key} k={s.label} v={inr(s.amount)} tone="rose" />
+        ))}
         {quote.discount > 0 && <Row k="Coupon" v={`− ${inr(quote.discount)}`} tone="mint" />}
         <div className="mt-2 flex items-baseline justify-between border-t border-white/8 pt-2">
           <span className="text-[12px] font-semibold">You pay</span>
@@ -220,7 +224,14 @@ export default function CheckoutPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="pill pill-brand">Checkout</span>
-            <Countdown targetISO={slot?.cutoffISO ?? new Date().toISOString()} label={slot?.status === "late" ? "run leaves in" : "kitchen locks in"} />
+            {slot?.isNow ? (
+              <span className="pill pill-mint">fastest run · leaves now</span>
+            ) : (
+              <Countdown
+                targetISO={slot?.cutoffISO ?? new Date().toISOString()}
+                label={slot?.status === "late" ? "run leaves in" : "kitchen locks in"}
+              />
+            )}
             <span className="pill">{batchSize} in this run</span>
             {lateFee > 0 && <span className="pill pill-rose">late fee +{inr(lateFee)}</span>}
           </div>
@@ -294,6 +305,16 @@ export default function CheckoutPage() {
                   })}
                 </div>
               </section>
+
+              <RunRules
+                compact
+                applied={[
+                  ...quote.surcharges,
+                  ...(quote.lateFee > 0
+                    ? [{ key: "late-window", label: "Late-window fee", amount: quote.lateFee, detail: "you joined after the cut-off" }]
+                    : []),
+                ]}
+              />
 
               <section className="panel p-5">
                 <StepTitle n="2" title="Where it lands" hint="One rider, one drop point" />

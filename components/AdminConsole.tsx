@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { inr, clock } from "@/lib/format";
 import { AiPanel } from "./AiPanel";
 import { RunClock } from "./RunClock";
+import { RefreshButton } from "./RefreshButton";
 
 interface PaymentRecord {
   method: string;
@@ -31,6 +32,7 @@ interface AdminOrder {
   total: number;
   saved: number;
   lateFee: number;
+  surcharges?: { key: string; label: string; amount: number }[];
   headcount: number;
   itemCount: number;
   dropPoint: string;
@@ -323,6 +325,7 @@ export default function AdminConsole() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <RunClock compact lateFee={data.settings.lateFee} />
+          <RefreshButton compact />
           <Link href="/" className="btn btn-ghost btn-sm">← Customer app</Link>
           <Link href="/delivery" className="btn btn-ghost btn-sm">Partner app</Link>
           <a href="/api/stats" className="btn btn-ghost btn-sm" target="_blank" rel="noreferrer">Stats JSON</a>
@@ -1042,7 +1045,19 @@ export default function AdminConsole() {
                             {o.payment.status === "paid" ? "verified" : o.payment.status === "cod" ? "cash due" : o.payment.status}
                           </Badge>
                         </td>
-                        <td className="tabular py-2 text-right">{inr(o.payment.amount)}</td>
+                        <td className="tabular py-2 text-right">
+                          {inr(o.payment.amount)}
+                          {(o.lateFee > 0 || (o.surcharges?.length ?? 0) > 0) && (
+                            <p className="text-[8.5px] font-normal text-[var(--color-faint)]">
+                              {[
+                                o.lateFee > 0 ? `late ${inr(o.lateFee)}` : null,
+                                ...(o.surcharges ?? []).map((s) => `${s.label} ${inr(s.amount)}`),
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          )}
+                        </td>
                         <td className="px-3 py-2">
                           <div className="flex justify-end gap-1">
                             {o.payment.status === "pending" && (

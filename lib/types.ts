@@ -88,6 +88,8 @@ export interface Quote {
   itemCount: number;
   /** How many orders are already in the chosen run. Display only. */
   batchSize: number;
+  /** Every extra fee applied to this basket, with the reason a student can read. */
+  surcharges: { key: string; label: string; amount: number; detail: string }[];
   unlocks: { label: string; off: number; done: boolean }[];
   /** What the same basket would cost as a single, unscheduled order. */
   soloTotal: number;
@@ -164,6 +166,8 @@ export interface StoredOrder {
   discount: number;
   tip: number;
   lateFee: number;
+  /** Small-basket, long-distance and fresh-cook add-ons, itemised. */
+  surcharges?: { key: string; label: string; amount: number; detail: string }[];
   total: number;
   saved: number;
   /** People the food serves (sum of item serves), not payers. */

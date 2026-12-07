@@ -149,3 +149,30 @@ Screenshots used by the deck and this document:
 Not verified here: a real bank/PSP settlement (the UTR is verified by an operator,
 not by a bank API), a real Gmail inbox beyond the local SMTP sink, and the PPTX in
 PowerPoint/LibreOffice (not installed; Pillow preview and python-pptx inspected).
+
+---
+
+## Round 4 — fast checkout, always-visible orders, run economics
+
+Run on 7 Dec against the production build with the local SQLite store and SMTP sink.
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` | exit 0 |
+| `npm run build` | clean, all routes built |
+| Student sign-in | 200 in ~0.5s; session write no longer waits on a full Postgres reload |
+| COD order response | 200 in **0.038s** — order committed before the receipt is attempted |
+| Rider open-run pool | new `now` order visible immediately; pool is no longer hidden when the rider already carries a run |
+| Admin overview | new order visible at `PLACED` on the next 3s poll / refresh |
+| Run fees on a ₹180 basket from an 11.4 km kitchen | ₹15 small-basket + ₹12 long-distance, both itemised in the order |
+| Receipt email | captured by the SMTP sink, redirected to the operator inbox; order email status patched to `ok` after the response |
+| Rider claim → EN_ROUTE → wrong OTP | 200 → 200 → 400 |
+| Correct OTP | 200; customer API returns `DELIVERED`, `partnerName: Karthik S.`, COD `paid` and `collectedAt` set |
+| Refresh controls | customer header, partner header and admin header each expose a refresh action |
+| Run board | `/api/runs` returns each window’s cut-off, dispatch, orders, meals and late fee; home renders it with live countdowns |
+| Deck | rebuilt; slide 2 now states the four itemised run rules; preview reports no overflow |
+
+Not verified: real Postgres/Neon and real Gmail credentials were not available in this
+restored sandbox, so those runs used the SQLite fallback and local SMTP sink. The live
+SSE path was checked through the API; a manual refresh is available if a demo network
+drops the stream.

@@ -6,6 +6,7 @@ import { useLive, type PartnerProfile } from "@/lib/useLive";
 import { MapLive } from "@/components/MapLive";
 import { StatusPill } from "@/components/ui";
 import { RunClock } from "@/components/RunClock";
+import { RefreshButton } from "@/components/RefreshButton";
 import { AiPanel } from "@/components/AiPanel";
 import { inr, clock } from "@/lib/format";
 import { metresLabel } from "@/lib/geo";
@@ -411,6 +412,7 @@ export default function DeliveryApp() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <RunClock compact />
+          <RefreshButton compact />
           <button onClick={toggleSharing} className={`btn btn-sm ${sharing ? "btn-primary" : "btn-ghost"}`}>
             {sharing ? "Sharing GPS" : "Share live GPS"}
           </button>
@@ -440,12 +442,14 @@ export default function DeliveryApp() {
 
       <div className="mt-5 grid gap-4 lg:grid-cols-[1.3fr_0.7fr]">
         <div className="space-y-4">
-          {active.length === 0 && (
+          {runs.length > 0 && (
             <div className="panel overflow-hidden">
               <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
                 <div>
                   <p className="text-[12.5px] font-semibold">Open runs near you</p>
-                  <p className="text-[10px] text-[var(--color-faint)]">A claimed run disappears for every other partner</p>
+                  <p className="text-[10px] text-[var(--color-faint)]">
+                    A new order appears here even while you are already carrying a run
+                  </p>
                 </div>
                 <span className="pill !text-[9px]">{runs.length} available</span>
               </div>

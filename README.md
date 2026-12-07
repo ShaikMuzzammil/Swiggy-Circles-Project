@@ -13,7 +13,7 @@ An independent student entry for **Swiggy Food for Thought 2.0** — three worki
 
 | App | Route | Who | What it does |
 | --- | --- | --- | --- |
-| **Customer** | `/` | Students | 12 kitchens, 72 dishes, a personal cart, timed campus runs, one direct payment, live map with distance + ETA, chat, handover OTP, receipts |
+| **Customer** | `/` | Students | 12 kitchens, 72 dishes, a personal cart, a live campus run board with cut-offs, itemised run fees (small basket, distance, fresh-cook, late), one direct payment, live map with distance + ETA, chat, handover OTP, receipts |
 | **Partner** | `/delivery` | Riders | Separate sign-in, atomic run claiming, GPS sharing, stage updates, per-drop distance/ETA, student notifications, OTP handover, earnings, AI assistant |
 | **Admin console** | `/admin` | Campus ops | Password-gated: every order by category, assign/advance/cancel, fleet, messages, outbox, customers, pricing rules, pause switch, audit log, AI analyst, setup checklist, exports |
 
@@ -31,6 +31,8 @@ All three read and write the **same Neon Postgres database**, so an OTP typed in
 - **Real-time** — Server-Sent Events per screen. SSE scopes are enforced server-side: own orders, one order + token, partner's claimed run, or admin.
 - **OTP handover** — a 4-digit code generated on the server the moment an order is placed, emailed to the student and shown in their tracker. Only the assigned rider can type it, and only a correct code closes the drop.
 - **Payments** — one **universal UPI QR** at checkout, generated from `settings.upiId` (editable in `/admin → Settings`). The QR encodes the exact amount and an order reference, so any UPI app can pay it. The order stays **payment pending** until ops verify the 12-digit UTR in `/admin → Transactions`; cash on delivery is collected by the rider at OTP handover. Students never pay each other, and the browser cannot mark itself paid.
+- **Run rules, charged by the server** — every campus run has a cut-off, dispatch and arrival time. A cart under ₹199 adds a ₹15 small-basket stop; a kitchen over 10 km adds ₹12; a dish needing 18+ minutes adds ₹8 for fresh-cook priority; joining after the cut-off adds the admin-set late fee (default ₹25). All four are itemised in the cart, receipt and admin ledger — never a hidden charge.
+- **Refresh on every app** — the customer header, partner app and admin console each have an explicit refresh control beside the live clock. SSE keeps them live; refresh recovers a dropped demo connection.
 - **Partner accounts** — any rider can create an account (name, phone, zone, PIN) on `/delivery`; the three demo riders still work. `DELIVERY_PIN` always works as the fleet PIN, even when it is changed in the host dashboard after the partners were seeded.
 - **Live location** — the rider app streams GPS (or a simulated fallback); the customer sees straight-line distance, ETA and the route on the map.
 - **Atomic claiming** — the check and assignment happen in one transaction; a claimed run disappears for every other partner.

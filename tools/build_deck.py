@@ -306,7 +306,7 @@ def slide_solution(prs):
 
     cards = [
         ("01", "PERSONAL CART", "Your account, your dishes, your caps. No floor list, no member directory, no exposure.", "72 DISHES · 12 KITCHENS", ORANGE),
-        ("02", "TIME WINDOW", "Cut-off, dispatch, arrival. The cart seals 15 minutes before dispatch; late joins pay ₹25.", "3 RUNS / DAY · SERVER-VALIDATED", AMBER),
+        ("02", "TIME + RUN RULES", "Cut-off, dispatch, arrival. Under ₹199 +₹15; 10 km+ kitchen +₹12; fresh-cook +₹8; late join +₹25. All itemised.", "3 RUNS / DAY · SERVER-PRICED", AMBER),
         ("03", "DIRECT PAYMENT", "A real UPI QR plus a 12-digit UTR verified by ops — or cash collected at the door. The browser cannot mark itself paid.", "1 ORDER · 1 PAYER · 0 DUES", MINT),
         ("04", "OTP HANDOVER", "Only the claimed rider, only with the 4 digits on the student's tracker, closes the order.", "4-DIGIT OTP · GPS · CHAT", VIOLET),
     ]
@@ -354,8 +354,12 @@ def slide_solution(prs):
              "dispatch the run is closed. Three: direct payment — one authorisation per order, server-priced. Four: " \
              "an OTP handover — the rider typed four digits at the counter, and only that closes the order. And the " \
              "fee ladder is honest: fifty-nine at the door, twenty-nine at a campus counter, as low as eleven with a " \
-             "full basket, because one rider is carrying eight orders. Three apps — customer, partner, admin — sit on " \
-             "one backend.")
+             "full basket, because one rider is carrying eight orders. The main app now exposes the full run economics: " \
+             "the live board shows each window and its cut-off; a small basket under one hundred ninety-nine rupees adds " \
+             "fifteen, a kitchen over ten kilometres adds twelve, a dish cooked to order adds eight, and a late join adds " \
+             "twenty-five. Every add-on is itemised in the cart, on the receipt and in the admin ledger. Three apps — " \
+             "customer, partner, admin — sit on one backend, and a refresh control on every surface forces a fresh read " \
+             "if a demo network drops the live stream.")
 
 
 # ─── slide 3 · prototype ────────────────────────────────────────────────────

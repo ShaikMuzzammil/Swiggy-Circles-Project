@@ -463,15 +463,32 @@ async function hydrate(force: boolean): Promise<void> {
   state.lastError = null;
 }
 
-/** Await once per request before reading the store. */
+/**
+ * Await once per request before reading the store.
+ *
+ * Only the very first request waits for Postgres. After that the in-process
+ * snapshot is served immediately and refreshed in the background, so page
+ * loads, sign-ins and live polls never queue behind a ten-query hydrate.
+ */
 export async function dbReady(): Promise<void> {
   if (!dbConfigured()) return local.dbReady();
-  try {
-    await enqueue(() => hydrate(false));
-  } catch (err) {
-    state.lastError = err instanceof Error ? err.message : "postgres unavailable";
-    console.error("[db] hydrate failed:", state.lastError);
+  if (!state.cache) {
+    try {
+      await enqueue(() => hydrate(true));
+    } catch (err) {
+      state.lastError = err instanceof Error ? err.message : "postgres unavailable";
+      console.error("[db] hydrate failed:", state.lastError);
+    }
+    return;
   }
+  if (Date.now() - state.hydratedAt < REFRESH_MS) return;
+  // Debounce: claim the refresh window before queueing so a burst of requests
+  // produces one hydrate, not one per request.
+  state.hydratedAt = Date.now();
+  void enqueue(() => hydrate(true)).catch((err) => {
+    state.lastError = err instanceof Error ? err.message : "postgres unavailable";
+    console.error("[db] background hydrate failed:", state.lastError);
+  });
 }
 
 export function readDB(): DB {

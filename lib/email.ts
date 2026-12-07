@@ -154,6 +154,7 @@ const templates: Record<EmailKind, (p: any) => { subject: string; html: string }
             <div>Arriving: <b>${p.arriveAt}</b> · ${p.slot ?? "Fastest run"}</div>
             <div>Route: ${p.route ?? "one kitchen pass"}</div>
             <div>${p.paymentLabel ?? "Paid"}: <b>${money(p.total)}</b> ${p.lateFee ? `(includes ${money(p.lateFee)} late-window fee)` : ""}</div>
+            ${Array.isArray(p.surcharges) && p.surcharges.length ? `<div style="color:${BRAND.soft}">Run add-ons: ${p.surcharges.map((s: any) => `${s.label} ${money(s.amount)}`).join(" · ")}</div>` : ""}
             <div>Saved vs ordering alone: <b style="color:${BRAND.green}">${money(p.saved)}</b></div>
           </div>
         </td></tr>

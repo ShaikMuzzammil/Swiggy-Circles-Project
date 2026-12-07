@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { NextRun } from "@/components/NextRun";
 import { RunClock } from "@/components/RunClock";
+import { Countdown } from "@/components/Countdown";
+import { RunRules } from "@/components/RunRules";
 import { RestaurantCard } from "@/components/RestaurantCard";
 import { useCircle } from "@/lib/store";
 import { useLive } from "@/lib/useLive";
@@ -22,15 +24,45 @@ interface Me {
   ordersCount: number;
 }
 
+interface LiveRun {
+  slotId: string;
+  label: string;
+  window: string;
+  status: "open" | "late";
+  lateFee: number;
+  orders: number;
+  meals: number;
+  cutoffISO: string;
+  dispatchISO: string;
+}
+
 export default function HomePage() {
   const { lines, quote, dropPoint } = useCircle();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [liveRuns, setLiveRuns] = useState<LiveRun[]>([]);
 
   useEffect(() => {
     fetch("/api/auth")
       .then((r) => r.json())
       .then((j) => setMe(j.user ?? null))
       .catch(() => setMe(null));
+  }, []);
+
+  // The run board is the time limit in public: every window, how many orders
+  // are already in it, and the exact minute the kitchen seals it.
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      fetch("/api/runs", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((j) => alive && setLiveRuns((j.runs ?? []).slice(0, 4)))
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 5000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
   }, []);
 
   const { orders, pulse } = useLive("mine", { enabled: Boolean(me) });
@@ -190,6 +222,65 @@ export default function HomePage() {
         ))}
       </section>
 
+      {/* ── the time limit and the batch, visible on the main app ──────────── */}
+      <section className="mt-10">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="eyebrow">Live run board</p>
+            <h2 className="mt-1.5 text-[22px] font-bold tracking-[-0.035em]">The kitchen seals each run. The price shows why.</h2>
+            <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-[var(--color-soft)]">
+              Pick a window, add your own dishes, and one rider carries the whole batch. Your floor can order together
+              without a shared bill: every cart is still paid by its own student.
+            </p>
+          </div>
+          <Link href="/checkout" className="btn btn-primary btn-sm">
+            Pick a run →
+          </Link>
+        </div>
+
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {liveRuns.map((r) => (
+            <Link
+              key={r.slotId}
+              href="/checkout"
+              className={`panel p-4 transition hover:border-white/25 ${r.status === "late" ? "border-[var(--color-rose)]/25" : ""}`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-[12.5px] font-semibold">{r.label}</p>
+                <span className={`pill !py-0.5 !text-[8.5px] ${r.status === "late" ? "pill-rose" : "pill-mint"}`}>
+                  {r.status === "late" ? "late" : "open"}
+                </span>
+              </div>
+              <p className="tabular mt-0.5 text-[15px] font-bold">{r.window}</p>
+              <div className="mt-2 flex items-baseline justify-between gap-2">
+                <p className="text-[10px] text-[var(--color-soft)]">
+                  {r.orders} order{r.orders === 1 ? "" : "s"} · {r.meals} serving{r.meals === 1 ? "" : "s"}
+                </p>
+                <p className="text-[10px] font-semibold text-[var(--color-brand2)]">
+                  {r.slotId === "now" ? "leaves now" : r.status === "late" ? `+${inr(r.lateFee)} fresh batch` : "scheduled"}
+                </p>
+              </div>
+              <div className="mt-1.5 border-t border-white/6 pt-1.5">
+                {r.slotId === "now" ? (
+                  <p className="text-[9.5px] text-[var(--color-faint)]">fastest run · joins the batch already forming</p>
+                ) : (
+                  <Countdown targetISO={r.cutoffISO} label={r.status === "late" ? "sealed" : "locks in"} size="sm" />
+                )}
+              </div>
+            </Link>
+          ))}
+          {liveRuns.length === 0 && (
+            <div className="panel p-4 text-[11px] text-[var(--color-soft)] sm:col-span-2 lg:col-span-4">
+              Connecting to the campus run board…
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4">
+          <RunRules applied={quote.surcharges} />
+        </div>
+      </section>
+
       {/* ── how it works, in product terms ────────────────────────────────── */}
       <section className="mt-10">
         <div className="flex items-end justify-between gap-3">
@@ -203,10 +294,10 @@ export default function HomePage() {
         </div>
         <div className="mt-4 grid gap-2.5 md:grid-cols-4">
           {[
-            { n: "1", t: "Pick a run", d: "A time window, a cut-off and an arrival clock. Late joins carry a priority fee.", href: "/store" },
-            { n: "2", t: "Fill your cart", d: "Personal caps per dish. No member list, no shared bill to chase.", href: "/store" },
-            { n: "3", t: "Pay once", d: "One UPI or card payment at checkout. The batch discount is applied automatically.", href: "/checkout" },
-            { n: "4", t: "Track and OTP", d: "Live rider GPS, chat, and a 4-digit OTP that closes the drop.", href: "/track" },
+            { n: "1", t: "Pick a run", d: "A real cut-off, a dispatch time and an arrival clock. Miss it and the kitchen starts a fresh batch.", href: "/checkout" },
+            { n: "2", t: "Order with your floor", d: "Everyone joins the same run with their own cart. Separate payments, one rider, one handoff.", href: "/store" },
+            { n: "3", t: "See every fee", d: `Small basket, long-distance kitchen or a fresh-cook dish: the reason and the rupee are itemised. No hidden charge.`, href: "/checkout" },
+            { n: "4", t: "Track and OTP", d: "Live rider GPS, chat, and a 4-digit OTP that closes the drop for customer, rider and admin.", href: "/track" },
           ].map((s) => (
             <Link key={s.n} href={s.href} className="panel group p-4 transition hover:border-white/25">
               <span className="mono text-[10px] text-[var(--color-brand2)]">0{s.n}</span>

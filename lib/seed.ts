@@ -250,6 +250,13 @@ async function reviveStaleSeeds() {
   const seeds = db.orders.filter((o) => o.id.startsWith("CIR-SEED-"));
   const anyActive = seeds.some((o) => now - Date.parse(o.createdAt) < 235_000);
   if (anyActive) return;
+  // A real order placed in the last few minutes is the demo. Do not roll the
+  // seeded students forward on top of it — that made a fresh checkout look
+  // buried under "new" seed orders after a server restart.
+  const recentReal = db.orders.some(
+    (o) => !o.id.startsWith("CIR-") && now - Date.parse(o.createdAt) < 235_000
+  );
+  if (recentReal) return;
   await writeDBAsync((d) => {
     let n = 0;
     d.orders.forEach((o) => {

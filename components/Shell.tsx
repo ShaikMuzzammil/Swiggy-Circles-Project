@@ -7,6 +7,7 @@ import { useCircle } from "@/lib/store";
 import { useLive } from "@/lib/useLive";
 import { inr } from "@/lib/format";
 import { RunClock } from "./RunClock";
+import { RefreshButton } from "./RefreshButton";
 import { SetupStrip } from "./SetupStrip";
 
 // Four things a student actually does. Everything else lives under "More" so
@@ -131,6 +132,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <span className="mr-2 hidden sm:block">
                 <RunClock compact />
               </span>
+              <RefreshButton compact />
               <Link href="/store" className={`rounded-full px-2.5 py-1 ${!pathname.startsWith("/admin") && !pathname.startsWith("/delivery") ? "bg-white/10" : "text-[var(--color-soft)]"}`}>
                 Customer
               </Link>
@@ -216,6 +218,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <span className="hidden 2xl:block">
               <RunClock compact />
             </span>
+            <RefreshButton compact />
             <button
               onClick={() => setPalette(true)}
               aria-label="Jump to a screen"

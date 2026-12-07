@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { findItem, RIDERS, DROP_POINTS, RESTAURANTS } from "@/lib/data";
 import { audit, dbReady, newOrderId, pickupCode, readDB, writeDBAsync } from "@/lib/db";
@@ -220,6 +220,7 @@ export async function POST(req: Request) {
     discount: quote.discount,
     tip: quote.tip,
     lateFee: quote.lateFee,
+    surcharges: quote.surcharges,
     total: quote.total,
     saved: quote.saved,
     headcount,
@@ -267,27 +268,10 @@ export async function POST(req: Request) {
     timeZone: "Asia/Kolkata",
   });
 
-  const sent = await sendEmail("receipt", email, {
-    orderId: id,
-    code,
-    otp,
-    mode,
-    dropPoint: dropPoint.name,
-    arriveAt,
-    window: slot.window,
-    slot: slot.label,
-    lateFee: slot.lateFee,
-    route: `${routeKm} km · one kitchen pass · ${dropPoint.walkMins} min walk from campus`,
-    itemCount,
-    total: quote.total,
-    thisOrder: quote.total,
-    saved: quote.saved,
-    paymentLabel: paymentMethod === "cod" ? "Cash due at handover" : "UPI reference (pending ops check)",
-    paymentRef: paymentMethod === "cod" ? "Cash on delivery" : utr,
-    items: storedLines.map((l) => ({ name: l.name, qty: l.qty, price: l.price })),
-  });
-  order.emailStatus = { ok: sent.ok, simulated: sent.simulated, to: sent.to || email, error: sent.error };
-
+  // IMPORTANT: commit the order before doing any email work. SMTP can take
+  // seconds (or time out); the customer, rider and admin must see the order in
+  // the same instant the student gets a confirmation. The receipt is sent after
+  // the response with `after()`, then its delivery status is patched in.
   const written = await writeDBAsync((db) => {
     db.orders.unshift(order);
     db.orders = db.orders.slice(0, 240);
@@ -300,6 +284,40 @@ export async function POST(req: Request) {
   });
 
   audit(user.email, "order", `${id} · ₹${order.total} · ${itemCount} items · ${slot.label}`, id);
+
+  after(async () => {
+    try {
+      const sent = await sendEmail("receipt", email, {
+        orderId: id,
+        code,
+        otp,
+        mode,
+        dropPoint: dropPoint.name,
+        arriveAt,
+        window: slot.window,
+        slot: slot.label,
+        lateFee: slot.lateFee,
+        route: `${routeKm} km · one kitchen pass · ${dropPoint.walkMins} min walk from campus`,
+        itemCount,
+        total: quote.total,
+        thisOrder: quote.total,
+        saved: quote.saved,
+        surcharges: quote.surcharges,
+        paymentLabel: paymentMethod === "cod" ? "Cash due at handover" : "UPI reference (pending ops check)",
+        paymentRef: paymentMethod === "cod" ? "Cash on delivery" : utr,
+        items: storedLines.map((l) => ({ name: l.name, qty: l.qty, price: l.price })),
+      });
+      await writeDBAsync((db) => {
+        const fresh = db.orders.find((o) => o.id === id);
+        if (fresh) fresh.emailStatus = { ok: sent.ok, simulated: sent.simulated, to: sent.to || email, error: sent.error };
+      });
+    } catch (err) {
+      await writeDBAsync((db) => {
+        const fresh = db.orders.find((o) => o.id === id);
+        if (fresh) fresh.emailStatus = { ok: false, simulated: false, to: email, error: err instanceof Error ? err.message : "email failed" };
+      }).catch(() => {});
+    }
+  });
 
   return NextResponse.json({
     order: publicOrder(order, Date.now(), batchInfo(written.orders, slot.id)),

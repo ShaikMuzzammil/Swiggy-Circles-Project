@@ -110,6 +110,7 @@ export async function GET() {
       total: o.total,
       saved: o.saved,
       lateFee: o.lateFee,
+      surcharges: o.surcharges ?? [],
       headcount: o.headcount,
       itemCount: o.itemCount,
       dropPoint: o.dropPointName,

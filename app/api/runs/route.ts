@@ -23,6 +23,10 @@ export async function GET() {
       window: s.window,
       status: s.status,
       lateFee: s.lateFee,
+      cutoffISO: s.cutoffISO,
+      dispatchISO: s.dispatchISO,
+      arriveISO: s.arriveISO,
+      etaMins: s.etaMins,
       orders: rows.length,
       meals: rows.reduce((sum, o) => sum + o.headcount, 0),
     };
