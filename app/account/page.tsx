@@ -204,6 +204,14 @@ export default function AccountPage() {
                     </span>
                     <span className="tabular font-semibold text-white">{inr(o.total)}</span>
                   </div>
+                  <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px]">
+                    <span className={o.partnerName ? "text-[var(--color-mint)]" : "text-[var(--color-amber)]"}>
+                      {o.partnerName ? `🛵 Rider ${o.partnerName}${o.rider?.phone ? ` · ${o.rider.phone}` : ""}` : "Waiting for a rider to claim this run"}
+                    </span>
+                    <span className={o.payment.status === "paid" ? "text-[var(--color-mint)]" : "text-[var(--color-amber)]"}>
+                      {o.payment.status === "paid" ? "payment verified" : o.payment.status === "cod" ? "cash on delivery" : "UTR pending"}
+                    </span>
+                  </div>
                 </Link>
               ))}
 

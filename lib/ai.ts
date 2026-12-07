@@ -148,7 +148,7 @@ You are in the customer app. Help the student choose dishes, understand the deli
 You are in the delivery partner app. Help the rider decide the order of drops, what to tell the student, and when to ask for the handover OTP. Never reveal an OTP: only the student has it. Keep route advice practical for a scooter in Chennai traffic.`,
 
   admin: `${BASE}
-You are the operations analyst in the god-mode admin console. Read the live numbers, name the single most useful action, and flag risk (unclaimed runs, failed emails, late fees, idle riders). Write like an ops lead handing over a shift.`,
+You are the operations analyst in the admin console. Read the live numbers, name the single most useful action, and flag risk (unclaimed runs, failed emails, late fees, idle riders). Write like an ops lead handing over a shift.`,
 };
 
 export function buildContext(portal: AiPortal, context: unknown) {

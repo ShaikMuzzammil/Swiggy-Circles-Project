@@ -114,3 +114,38 @@ Not verified here: a real UPI payment (no merchant account), a real Neon host an
 a real Gmail inbox — the same limitation as round 1. The deck was not opened in
 PowerPoint or LibreOffice (not installed in this environment); its background
 and text colours were checked programmatically.
+
+---
+
+## Round 3 — categories, payment proof, live assignment, admin ledger
+
+Re-run on 6 Dec after the storefront, payment, delivery-claim and admin changes.
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` | exit 0 |
+| `npm run build` | clean, 22/22 routes |
+| `bash tools/e2e.sh` | **PASS=31 FAIL=0** |
+| Category chips (browser, Biryani) | `12 dishes`, `2 kitchens`, real dish grid, sticky `⋯` menu opens with 4 working actions |
+| `GET /api/pay/qr?amount=223&ref=CCTEST1` | `ok:true`, PNG `dataUrl`, `upi://pay?...&tr=CCTEST1` |
+| UPI order with no UTR | `400` “Enter the 12-digit UTR…” — a browser cannot mark itself paid |
+| UPI order, UTR `999888777666` | created as `payment.status = pending`, UTR stored once |
+| Admin `verifyPayment` | `status = paid`, `verified = true`, ledger total moves from pending to verified |
+| COD order | `payment.status = cod`, method “Cash on delivery · pay the rider” |
+| Rider claims run | 4 orders assigned at once; customer API returns `partnerName` + rider phone |
+| OTP on the COD order | `cashCollected: true`, stage `DELIVERED`, payment becomes `paid`, handover email queued |
+| Demo mail routing | `@campus.edu` recipients delivered to the operator's real inbox (no `550 NoSuchUser` bounce) |
+| Admin → Transactions | ledger with every order, method, UTR/reference, status, verify/cash/refund actions |
+| Deck | 5 slides, real app screenshots on slide 2 (checkout) and slide 3 (all three apps), dark backgrounds, Pillow preview reports no overflow |
+
+Screenshots used by the deck and this document:
+
+- `deliverables/app-shots/store-category-v3.png` — category actually filters dishes
+- `deliverables/app-shots/store-menu-v3.png` — working `⋯` options under a dish
+- `deliverables/app-shots/checkout-v4-pay.png`, `checkout-v4-qr.png` — QR + UTR + COD
+- `deliverables/app-shots/delivery-v3.png` — claimed run and OTP entry
+- `deliverables/app-shots/admin-transactions-v3.png` — payment ledger
+
+Not verified here: a real bank/PSP settlement (the UTR is verified by an operator,
+not by a bank API), a real Gmail inbox beyond the local SMTP sink, and the PPTX in
+PowerPoint/LibreOffice (not installed; Pillow preview and python-pptx inspected).

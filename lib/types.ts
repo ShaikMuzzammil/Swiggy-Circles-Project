@@ -133,10 +133,17 @@ export interface OrderLine {
 /** A single payment record. There is exactly one per order. */
 export interface PaymentRecord {
   method: string;
-  status: "paid" | "pending" | "refunded";
+  /** "cod" = cash to the rider at handover; "pending" = UPI reference awaiting ops. */
+  status: "paid" | "pending" | "cod" | "refunded";
   amount: number;
   at?: string;
   ref: string;
+  /** UPI reference the payer pasted from their bank app. */
+  utr?: string;
+  /** True only after ops verify the UTR, or the rider collects cash at handover. */
+  verified?: boolean;
+  collectedAt?: string;
+  verifiedBy?: string;
 }
 
 export interface StoredOrder {

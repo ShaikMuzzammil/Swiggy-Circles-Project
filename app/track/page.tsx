@@ -187,7 +187,8 @@ export default function TrackPage() {
             {order.stage === "DELIVERED" ? "Delivered. Enjoy." : waiting ? "Waiting for a partner to claim the run." : `Arriving in ${order.minutesLeft} min`}
           </h1>
           <p className="mt-1 text-[13px] text-[var(--color-soft)]">
-            {order.itemCount} items · {inr(order.total)} paid · {order.dropPointName}
+            {order.itemCount} items · {inr(order.total)}{" "}
+            {order.payment.status === "paid" ? "paid" : order.payment.status === "cod" ? "cash on delivery" : "UPI pending check"} · {order.dropPointName}
           </p>
         </div>
         <div className="flex gap-2">
@@ -221,8 +222,22 @@ export default function TrackPage() {
             </div>
             <div>
               <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Payment</p>
-              <p className="mt-0.5 text-[12px] font-semibold text-[var(--color-mint)]">Paid in full</p>
-              <p className="text-[9.5px] text-[var(--color-soft)]">{order.payment.method} · no split</p>
+              <p className={`mt-0.5 text-[12px] font-semibold ${order.payment.status === "paid" ? "text-[var(--color-mint)]" : "text-[var(--color-amber)]"}`}>
+                {order.payment.status === "paid"
+                  ? "Paid in full"
+                  : order.payment.status === "cod"
+                    ? "Cash on delivery"
+                    : order.payment.status === "refunded"
+                      ? "Refunded"
+                      : "UPI pending check"}
+              </p>
+              <p className="text-[9.5px] text-[var(--color-soft)]">
+                {order.payment.status === "cod"
+                  ? `Keep ${inr(order.total)} ready at handover`
+                  : order.payment.status === "pending"
+                    ? `UTR ${order.payment.utr ?? order.payment.ref} · ops verifying`
+                    : `${order.payment.method} · no split`}
+              </p>
             </div>
             <div>
               <p className="text-[9px] uppercase tracking-[0.12em] text-[var(--color-faint)]">Drop point</p>
@@ -385,10 +400,15 @@ export default function TrackPage() {
               <div className="flex justify-between"><span className="text-[var(--color-soft)]">Batch delivery</span><span className="tabular">{inr(order.deliveryFee)}</span></div>
               {order.lateFee > 0 && <div className="flex justify-between"><span className="text-[var(--color-soft)]">Late window</span><span className="tabular">{inr(order.lateFee)}</span></div>}
               <div className="flex justify-between"><span className="text-[var(--color-soft)]">Platform + GST</span><span className="tabular">{inr(order.platformFee + order.gst)}</span></div>
-              <div className="flex justify-between border-t border-white/8 pt-1.5 font-semibold"><span>Paid</span><span className="tabular text-[var(--color-mint)]">{inr(order.total)}</span></div>
+              <div className="flex justify-between border-t border-white/8 pt-1.5 font-semibold"><span>{order.payment.status === "cod" ? "Cash due" : order.payment.status === "paid" ? "Paid" : "Amount"}</span><span className="tabular text-[var(--color-mint)]">{inr(order.total)}</span></div>
             </div>
             <p className="mt-2 text-[9.5px] text-[var(--color-faint)]">
-              Paid once by {order.payment.method} · {inr(order.saved)} saved vs a solo order
+              {order.payment.status === "paid"
+                ? `Paid by ${order.payment.method}`
+                : order.payment.status === "cod"
+                  ? "Cash on delivery · collected at OTP handover"
+                  : `UPI ${order.payment.utr ?? ""} · awaiting ops verification`}{" "}
+              · {inr(order.saved)} saved vs a solo order
             </p>
           </div>
 

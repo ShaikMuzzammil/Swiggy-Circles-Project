@@ -12,6 +12,9 @@ interface PaymentRecord {
   amount: number;
   at?: string;
   ref: string;
+  utr?: string;
+  verified?: boolean;
+  collectedAt?: string;
 }
 
 interface AdminOrder {
@@ -119,6 +122,11 @@ interface Overview {
     cancelled: number;
     gmv: number;
     paid: number;
+    pendingPayments: number;
+    cashDue: number;
+    refunded: number;
+    pendingCount: number;
+    cashCount: number;
     lateFees: number;
     batches: number;
     users: number;
@@ -148,6 +156,7 @@ const TABS = [
   "Messages",
   "Outbox",
   "Customers",
+  "Transactions",
   "AI insights",
   "Audit",
   "Setup",
@@ -198,7 +207,7 @@ export default function AdminConsole() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 7000);
+    const t = setInterval(load, 3000);
     return () => clearInterval(t);
   }, [load]);
 
@@ -297,7 +306,7 @@ export default function AdminConsole() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="pill pill-brand">God mode</span>
+            <span className="pill pill-brand">Admin console</span>
             <Badge tone={data.database.configured ? (dbLive ? "mint" : "rose") : "grey"}>
               {`${data.database.backend} · ${data.database.writeMs ?? 0}ms write`}
             </Badge>
@@ -308,8 +317,8 @@ export default function AdminConsole() {
           </div>
           <h1 className="mt-2 text-[30px] font-bold tracking-[-0.045em]">Platform control room</h1>
           <p className="mt-1 text-[12px] text-[var(--color-soft)]">
-            {data.totals.orders} orders · {inr(data.totals.gmv)} GMV · {data.totals.partners} partners ·{" "}
-            {data.totals.messages} messages · {data.totals.sessions} live sessions
+            {data.totals.orders} orders · {inr(data.totals.gmv)} GMV · {inr(data.totals.paid)} verified ·{" "}
+            {inr(data.totals.pendingPayments)} awaiting UTR check · {data.totals.partners} partners · {data.totals.sessions} live sessions
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -613,7 +622,12 @@ export default function AdminConsole() {
                       </td>
                       <td className="py-2 tabular text-[10.5px]">
                         <p>{inr(o.total)}</p>
-                        <p className="text-[9.5px] text-[var(--color-mint)]">{o.payment.status} · {o.payment.method}</p>
+                        <p className={`text-[9.5px] ${o.payment.status === "paid" ? "text-[var(--color-mint)]" : "text-[var(--color-amber)]"}`}>
+                          {o.payment.status === "paid" ? "verified" : o.payment.status === "cod" ? "cash due" : o.payment.status} · {o.payment.method}
+                        </p>
+                        {(o.payment.utr || o.payment.ref) && (
+                          <p className="mono text-[8.5px] text-[var(--color-faint)]">{o.payment.utr ?? o.payment.ref}</p>
+                        )}
                         {o.lateFee > 0 && <p className="text-[9.5px] text-[var(--color-brand2)]">{inr(o.lateFee)} late</p>}
                       </td>
                       <td className="py-2">
@@ -624,6 +638,16 @@ export default function AdminConsole() {
                       </td>
                       <td className="px-3 py-2">
                         <div className="flex flex-wrap justify-end gap-1">
+                          {o.payment.status === "pending" && (
+                            <button className="btn btn-primary !px-2 !py-1 !text-[9.5px]" disabled={busy !== ""} onClick={() => act("/api/admin/orders", { id: o.id, action: "verifyPayment" }, "PATCH", "Payment verified")}>
+                              Verify UTR
+                            </button>
+                          )}
+                          {o.payment.status === "cod" && (
+                            <button className="btn btn-ghost !px-2 !py-1 !text-[9.5px]" disabled={busy !== ""} onClick={() => act("/api/admin/orders", { id: o.id, action: "markCollected" }, "PATCH", "Cash collected")}>
+                              Mark cash
+                            </button>
+                          )}
                           <button className="btn btn-ghost !px-2 !py-1 !text-[9.5px]" disabled={busy !== "" || Boolean(o.cancelledAt) || o.stageIndex >= 7} onClick={() => act("/api/admin/orders", { id: o.id, action: "advance" }, "PATCH", "Advanced")}>
                             Advance
                           </button>
@@ -818,7 +842,7 @@ export default function AdminConsole() {
             >
               Send to all
             </button>
-            <span className="text-[10px] text-[var(--color-faint)]">One send per customer, copied to the operator inbox.</span>
+            <span className="text-[10px] text-[var(--color-faint)]">One send per customer, copied to the operator inbox. Demo @campus.edu addresses are delivered to the universal inbox so nothing bounces.</span>
           </div>
 
           <div className="panel overflow-hidden">
@@ -955,6 +979,101 @@ export default function AdminConsole() {
           </div>
         </div>
       )}
+
+      {tab === "Transactions" && (() => {
+        const rows = data.orders.filter((o) => !o.cancelledAt);
+        const totals = {
+          verified: rows.filter((o) => o.payment.status === "paid").reduce((s, o) => s + o.payment.amount, 0),
+          pending: rows.filter((o) => o.payment.status === "pending").reduce((s, o) => s + o.payment.amount, 0),
+          cod: rows.filter((o) => o.payment.status === "cod").reduce((s, o) => s + o.payment.amount, 0),
+          refunded: rows.filter((o) => o.payment.status === "refunded").reduce((s, o) => s + o.payment.amount, 0),
+        };
+        return (
+          <div className="mt-5 space-y-3">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+              {[
+                { k: "Verified UPI", v: inr(totals.verified), n: "matched to the campus account" },
+                { k: "Pending UTR", v: inr(totals.pending), n: `${rows.filter((o) => o.payment.status === "pending").length} orders to check` },
+                { k: "Cash due", v: inr(totals.cod), n: `${rows.filter((o) => o.payment.status === "cod").length} pay at handover` },
+                { k: "Refunded", v: inr(totals.refunded), n: "cancelled orders" },
+              ].map((s) => (
+                <div key={s.k} className="panel p-4">
+                  <p className="text-[9.5px] uppercase tracking-[0.14em] text-[var(--color-faint)]">{s.k}</p>
+                  <p className="tabular mt-1 text-[21px] font-bold tracking-[-0.03em]">{s.v}</p>
+                  <p className="mt-0.5 text-[10px] text-[var(--color-soft)]">{s.n}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="panel overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 px-4 py-3">
+                <p className="text-[12.5px] font-semibold">Payment ledger · every transaction</p>
+                <span className="text-[10px] text-[var(--color-faint)]">
+                  UPI needs a 12-digit UTR checked by ops · cash is marked paid by the rider at OTP handover
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[900px] text-left text-[11px]">
+                  <thead className="text-[9px] uppercase tracking-[0.1em] text-[var(--color-faint)]">
+                    <tr className="border-b border-white/8">
+                      <th className="px-3 py-2">When</th>
+                      <th className="py-2">Order</th>
+                      <th className="py-2">Customer</th>
+                      <th className="py-2">Method</th>
+                      <th className="py-2">UTR / reference</th>
+                      <th className="py-2">Status</th>
+                      <th className="py-2 text-right">Amount</th>
+                      <th className="px-3 py-2 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((o) => (
+                      <tr key={o.id} className="border-b border-white/5">
+                        <td className="px-3 py-2 text-[9.5px] text-[var(--color-faint)]">{clock(o.payment.at ?? o.createdAt)}</td>
+                        <td className="mono py-2 text-[10px] text-[var(--color-brand2)]">{o.code}</td>
+                        <td className="py-2">
+                          <p>{o.user}</p>
+                          <p className="text-[9px] text-[var(--color-faint)]">{o.email}</p>
+                        </td>
+                        <td className="py-2 text-[10px]">{o.payment.method}</td>
+                        <td className="mono py-2 text-[9.5px] text-[var(--color-soft)]">{o.payment.utr ?? o.payment.ref}</td>
+                        <td className="py-2">
+                          <Badge tone={o.payment.status === "paid" ? "mint" : o.payment.status === "refunded" ? "rose" : "brand"}>
+                            {o.payment.status === "paid" ? "verified" : o.payment.status === "cod" ? "cash due" : o.payment.status}
+                          </Badge>
+                        </td>
+                        <td className="tabular py-2 text-right">{inr(o.payment.amount)}</td>
+                        <td className="px-3 py-2">
+                          <div className="flex justify-end gap-1">
+                            {o.payment.status === "pending" && (
+                              <button className="btn btn-primary !px-2 !py-1 !text-[9px]" disabled={busy !== ""} onClick={() => act("/api/admin/orders", { id: o.id, action: "verifyPayment" }, "PATCH", "Payment verified")}>
+                                Verify UTR
+                              </button>
+                            )}
+                            {o.payment.status === "cod" && (
+                              <button className="btn btn-ghost !px-2 !py-1 !text-[9px]" disabled={busy !== ""} onClick={() => act("/api/admin/orders", { id: o.id, action: "markCollected" }, "PATCH", "Cash collected")}>
+                                Mark cash
+                              </button>
+                            )}
+                            {(o.payment.status === "paid" || o.payment.status === "pending") && !o.cancelledAt && (
+                              <button className="btn btn-ghost !px-2 !py-1 !text-[9px] !text-[var(--color-rose)]" disabled={busy !== ""} onClick={() => act("/api/admin/orders", { id: o.id, action: "refund" }, "PATCH", "Refunded")}>
+                                Refund
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {rows.length === 0 && (
+                      <tr><td colSpan={8} className="px-3 py-8 text-center text-[11px] text-[var(--color-faint)]">No transactions yet.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {tab === "Settings" && settings && (
         <div className="mt-5 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">

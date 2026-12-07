@@ -23,7 +23,7 @@ const MORE = [
   { href: "/dashboard", label: "My dashboard", hint: "orders, runs, savings" },
   { href: "/mailbox", label: "My receipts", hint: "emails sent to you" },
   { href: "/delivery", label: "Delivery app", hint: "partners · runs · OTP handover" },
-  { href: "/admin", label: "God-mode admin", hint: "password required" },
+  { href: "/admin", label: "Admin console", hint: "orders · riders · payments" },
 ];
 
 const SWATCHES = [
@@ -38,7 +38,7 @@ const SWATCHES = [
   { href: "/dashboard", label: "My dashboard", hint: "runs, savings, habits" },
   { href: "/mailbox", label: "My receipts", hint: "every receipt, rendered" },
   { href: "/delivery", label: "Delivery app", hint: "claim runs, verify OTP" },
-  { href: "/admin", label: "Admin console", hint: "god-mode operations" },
+  { href: "/admin", label: "Admin console", hint: "orders · riders · payments" },
   { href: "/docs", label: "Help", hint: "windows, payments, OTP" },
   { href: "/login", label: "Sign in", hint: "or use the demo student" },
 ];
@@ -52,11 +52,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState("");
   const [more, setMore] = useState(false);
+  const [apps, setApps] = useState(false);
   const [hits, setHits] = useState<{ type: string; id: string; title: string; subtitle: string; image: string; href: string }[]>([]);
   const [user, setUser] = useState<{ name: string; streakDays: number } | null>(null);
   const isLanding = pathname === "/";
 
-  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    setOpen(false);
+    setMore(false);
+    setApps(false);
+  }, [pathname]);
 
   useEffect(() => {
     fetch("/api/auth")
@@ -246,7 +251,46 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </Link>
             )}
 
-            <button className="btn btn-ghost !px-3 lg:hidden" onClick={() => setOpen((v) => !v)} aria-label="Menu">
+            <div className="relative">
+              <button
+                onClick={() => setApps((v) => !v)}
+                aria-label="Open app and options menu"
+                aria-expanded={apps}
+                className={`grid h-8 w-8 place-items-center rounded-full border text-[16px] leading-none transition ${
+                  apps ? "border-white/30 bg-white/10 text-white" : "border-white/10 bg-white/4 text-[var(--color-soft)] hover:border-white/30 hover:text-white"
+                }`}
+              >
+                ⋮
+              </button>
+              {apps && (
+                <div className="absolute right-0 top-full z-[80] mt-1.5 w-[236px] rounded-2xl border border-white/10 bg-[#0e0f15] p-1.5 shadow-2xl">
+                  <p className="px-3 py-1 text-[8.5px] font-bold uppercase tracking-[0.18em] text-[var(--color-faint)]">Switch app</p>
+                  {[
+                    { href: "/store", label: "Customer app", hint: "menu · cart · pay · track" },
+                    { href: "/delivery", label: "Delivery partner app", hint: "claim runs · GPS · OTP" },
+                    { href: "/admin", label: "Admin control room", hint: "orders · riders · money" },
+                  ].map((l) => (
+                    <Link key={l.href} href={l.href} onClick={() => setApps(false)} className="block rounded-xl px-3 py-2 transition hover:bg-white/6">
+                      <span className="block text-[12px] font-medium text-white">{l.label}</span>
+                      <span className="block text-[9.5px] text-[var(--color-faint)]">{l.hint}</span>
+                    </Link>
+                  ))}
+                  <div className="mt-1 border-t border-white/8 pt-1">
+                    {[
+                      { href: "/account", label: "My orders" },
+                      { href: "/mailbox", label: "My receipts" },
+                      { href: "/docs", label: "Help & how runs work" },
+                    ].map((l) => (
+                      <Link key={l.href} href={l.href} onClick={() => setApps(false)} className="block rounded-xl px-3 py-1.5 text-[11px] text-[var(--color-soft)] hover:bg-white/6 hover:text-white">
+                        {l.label}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button className="btn btn-ghost nav-burger !px-3" onClick={() => setOpen((v) => !v)} aria-label="Menu">
               <span className="text-base">{open ? "✕" : "☰"}</span>
             </button>
           </div>

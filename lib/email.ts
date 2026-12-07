@@ -32,9 +32,34 @@ export interface SendResult {
   error?: string;
   to: string;
   subject: string;
+  /** Set when a demo-domain address was delivered to the operator inbox. */
+  redirectedFrom?: string;
 }
 
 const g = globalThis as unknown as { __scMailer?: nodemailer.Transporter };
+
+// Demo students sign up with campus-only addresses (@campus.edu, @college.edu).
+// Those domains do not exist in the real world, so Gmail rejects them with
+// "Address not found". We deliver those messages to the operator's universal
+// inbox instead — every receipt, alert and broadcast lands in one real mailbox.
+const DEMO_DOMAINS = (process.env.MAIL_DEMO_DOMAINS ?? "campus.edu,college.edu,student.edu,example.com")
+  .split(",")
+  .map((d) => d.trim().toLowerCase())
+  .filter(Boolean);
+
+export function isDemoAddress(email: string) {
+  const domain = email.split("@")[1]?.toLowerCase() ?? "";
+  return DEMO_DOMAINS.includes(domain);
+}
+
+/** The real inbox every demo-domain message is delivered to. */
+export function universalInbox() {
+  const env = emailEnv();
+  const candidates = [env.admin, env.user].map((v) => (v || "").trim()).filter(Boolean);
+  // Prefer a real inbox: if the operator copy address is itself a campus-only
+  // demo domain, fall back to EMAIL_USER before giving up on redirecting.
+  return candidates.find((v) => !isDemoAddress(v)) ?? candidates[0] ?? "";
+}
 
 export function emailConfigured() {
   const env = emailEnv();
@@ -128,7 +153,7 @@ const templates: Record<EmailKind, (p: any) => { subject: string; html: string }
             <div>Drop point: ${p.dropPoint}</div>
             <div>Arriving: <b>${p.arriveAt}</b> · ${p.slot ?? "Fastest run"}</div>
             <div>Route: ${p.route ?? "one kitchen pass"}</div>
-            <div>Paid: <b>${money(p.total)}</b> ${p.lateFee ? `(includes ${money(p.lateFee)} late-window fee)` : ""}</div>
+            <div>${p.paymentLabel ?? "Paid"}: <b>${money(p.total)}</b> ${p.lateFee ? `(includes ${money(p.lateFee)} late-window fee)` : ""}</div>
             <div>Saved vs ordering alone: <b style="color:${BRAND.green}">${money(p.saved)}</b></div>
           </div>
         </td></tr>
@@ -350,6 +375,9 @@ export async function sendEmail(
 async function copyToAdmin(subject: string, html: string, originalTo: string) {
   const env = emailEnv();
   if (!env.admin || !emailConfigured() || env.admin.toLowerCase() === originalTo.toLowerCase()) return;
+  // deliver() already routed this demo address to the operator inbox; a copy
+  // here would send the same email twice.
+  if (isDemoAddress(originalTo)) return;
   const banner = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#fff4e6;border:1px solid #f0d3ae;border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:12px;color:#7a4a10"><b>Admin copy</b> · originally sent to ${originalTo} · ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</div>`;
   const withBanner = html.includes("<body")
     ? html.replace(/(<body[^>]*>)/, `$1${banner}`)
@@ -370,21 +398,30 @@ async function deliver(subject: string, html: string, to: string): Promise<SendR
       error: "Email is not configured. Set EMAIL_USER and EMAIL_PASS (Gmail app password) in the environment, then restart. /admin → Setup lists the steps.",
     };
   }
+  const inbox = universalInbox();
+  const redirect = isDemoAddress(to) && inbox && inbox.toLowerCase() !== to.toLowerCase();
+  const recipient = redirect ? inbox : to;
   try {
     const info = await sender.sendMail({
-    from: env.from || (env.user ? `Swiggy CampusCircle <${env.user}>` : ""),
-      to,
+      from: env.from || (env.user ? `Swiggy CampusCircle <${env.user}>` : ""),
+      to: recipient,
       subject,
-      html,
+      html: redirect
+        ? html.replace(
+            /(<body[^>]*>)/,
+            `$1<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#eef6ff;border:1px solid #c9def5;border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:12px;color:#1f4e79"><b>Demo delivery</b> · addressed to ${to} · delivered to the universal campus inbox</div>`
+          )
+        : html,
       ...(process.env.EMAIL_REPLY_TO ? { replyTo: process.env.EMAIL_REPLY_TO } : {}),
     });
-    return { ok: true, simulated: false, id: info.messageId, to, subject };
+    return { ok: true, simulated: false, id: info.messageId, to: recipient, subject, redirectedFrom: redirect ? to : undefined };
   } catch (err) {
     return {
       ok: false,
       simulated: false,
-      to,
+      to: recipient,
       subject,
+      redirectedFrom: redirect ? to : undefined,
       error: err instanceof Error ? err.message : "SMTP send failed",
     };
   }

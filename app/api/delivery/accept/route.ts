@@ -29,13 +29,12 @@ export async function POST(req: Request) {
   let claimedOrders: StoredOrder[] = [];
 
   await writeDBAsync((db) => {
-    const now = Date.now();
+    // Any order still open belongs in the pool. The old four-minute cut-off
+    // left slow/demo runs permanently unclaimed while the customer tracker kept
+    // saying "waiting for a partner"; claiming is now based on delivery state,
+    // not on the demo clock.
     const rows = db.orders.filter(
-      (o) =>
-        (o.slotId ?? "now") === slotId &&
-        !o.cancelledAt &&
-        !o.deliveredAt &&
-        now - new Date(o.createdAt).getTime() < 240_000
+      (o) => (o.slotId ?? "now") === slotId && !o.cancelledAt && !o.deliveredAt && !o.partnerId
     );
     if (rows.length === 0) {
       failure = "That run has already been delivered or left the kitchen.";

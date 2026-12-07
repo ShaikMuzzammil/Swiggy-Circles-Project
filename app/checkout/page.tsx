@@ -25,8 +25,11 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [utr, setUtr] = useState("");
+  const [method, setMethod] = useState<"upi" | "cod">("upi");
+  const [payRef] = useState(() => `CC${Date.now().toString(36).toUpperCase().slice(-6)}${Math.floor(Math.random() * 90 + 10)}`);
   const [order, setOrder] = useState<PublicOrder | null>(null);
-  const [qr, setQr] = useState<{ dataUrl: string | null; upiId: string; name: string } | null>(null);
+  const [qr, setQr] = useState<{ dataUrl: string | null; upiId: string; name: string; link?: string; error?: string } | null>(null);
+  const [qrNonce, setQrNonce] = useState(0);
 
   const slots = useMemo(() => listSlots(), []);
   const slot = slots.find((s) => s.id === slotId) ?? slots[0];
@@ -50,16 +53,26 @@ export default function CheckoutPage() {
   // Load the universal QR as soon as the payment step opens, and again if the
   // total changes (coupon, tip, late fee, run).
   useEffect(() => {
-    if (step !== 1) return;
+    if (step !== 1 || method !== "upi") return;
     let alive = true;
-    fetch(`/api/pay/qr?amount=${quote.total}&note=${encodeURIComponent(`Order ${quote.itemCount} items`)}`)
+    setQr(null);
+    fetch(`/api/pay/qr?amount=${quote.total}&ref=${payRef}&note=${encodeURIComponent(`Order ${quote.itemCount} items`)}`)
       .then((r) => r.json())
-      .then((j) => alive && setQr({ dataUrl: j.dataUrl ?? null, upiId: j.upiId ?? "", name: j.name ?? "" }))
-      .catch(() => alive && setQr(null));
+      .then((j) =>
+        alive &&
+        setQr({
+          dataUrl: j.dataUrl ?? null,
+          upiId: j.upiId ?? "",
+          name: j.name ?? "",
+          link: j.link,
+          error: j.error,
+        })
+      )
+      .catch(() => alive && setQr({ dataUrl: null, upiId: "", name: "", error: "Network error — retry the QR." }));
     return () => {
       alive = false;
     };
-  }, [step, quote.total, quote.itemCount]);
+  }, [step, method, quote.total, quote.itemCount, payRef, qrNonce]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -82,10 +95,13 @@ export default function CheckoutPage() {
       setStep(0);
       return setError("Add an email so the receipt and OTP can reach you.");
     }
+    if (method === "upi" && !/^\d{12}$/.test(utr.trim())) {
+      return setError("Pay the QR first, then enter the 12-digit UTR printed in your UPI app. An order cannot be marked paid by ticking a box.");
+    }
     setBusy(true);
     setError("");
     try {
-      const placed = await place(email, note, slot?.id, utr.trim() || undefined);
+      const placed = await place(email, note, slot?.id, method === "upi" ? utr.trim() : undefined, method);
       setOrder(placed.order);
       setStep(2);
     } catch (e) {
@@ -180,7 +196,11 @@ export default function CheckoutPage() {
         {step === 1 && (
           <>
             <button className="btn btn-primary w-full !py-3" onClick={onPlace} disabled={busy || !email.includes("@")}>
-              {busy ? "Placing the order…" : `I have paid ${inr(quote.total)} · place order`}
+              {busy
+                ? "Placing the order…"
+                : method === "cod"
+                  ? `Place order · pay ${inr(quote.total)} on delivery`
+                  : "Place order · UTR pending ops check"}
             </button>
             <button className="btn btn-quiet mt-1 w-full !text-[11px]" onClick={() => setStep(0)}>
               ← change the run
@@ -188,7 +208,7 @@ export default function CheckoutPage() {
           </>
         )}
         <p className="mt-2 text-center text-[9px] leading-relaxed text-[var(--color-faint)]">
-          Prototype · payment is simulated, but the order, OTP and receipt are real.
+          UPI is checked against a 12-digit UTR; cash is collected at handover. The order, OTP and receipt are real.
         </p>
       </div>
     </div>
@@ -205,7 +225,7 @@ export default function CheckoutPage() {
             {lateFee > 0 && <span className="pill pill-rose">late fee +{inr(lateFee)}</span>}
           </div>
           <h1 className="mt-3 text-[28px] font-bold tracking-[-0.045em]">
-            {step === 0 ? "Build your run" : step === 1 ? "Scan once, pay once" : "Order placed"}
+            {step === 0 ? "Build your run" : step === 1 ? (method === "cod" ? "Pay on delivery" : "Scan once, pay once") : "Order placed"}
           </h1>
         </div>
         <Link href="/store" className="btn btn-ghost btn-sm">
@@ -424,59 +444,138 @@ export default function CheckoutPage() {
                   <div>
                     <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--color-faint)]">Pay the campus account</p>
                     <p className="tabular mt-1 text-[32px] font-bold leading-none">{inr(quote.total)}</p>
-                    <p className="mt-1 text-[11px] text-[var(--color-soft)]">One payment · your food only · no split bill</p>
+                    <p className="mt-1 text-[11px] text-[var(--color-soft)]">
+                      {method === "cod" ? "Pay the rider in cash when the OTP is verified" : "One payment · your food only · no split bill"}
+                    </p>
                   </div>
-                  <span className="pill pill-mint">UPI · any app</span>
+                  <span className={`pill ${method === "cod" ? "" : "pill-mint"}`}>
+                    {method === "cod" ? "Cash on delivery" : "UPI · any app"}
+                  </span>
                 </div>
 
-                <div className="mt-4 grid gap-4 sm:grid-cols-[200px_1fr] sm:items-center">
-                  <div className="mx-auto w-full max-w-[200px] rounded-2xl bg-white p-3">
-                    {qr?.dataUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={qr.dataUrl} alt="Universal UPI QR code for this order" className="h-auto w-full" />
-                    ) : (
-                      <div className="grid aspect-square place-items-center text-[10px] text-[#555]">Loading QR…</div>
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Payee</p>
-                    <p className="text-[12.5px] font-semibold">{qr?.name || "Swiggy CampusCircle"}</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="mono rounded-lg border border-white/12 bg-white/4 px-2 py-1 text-[11px]">{qr?.upiId || "…"}</span>
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  {[
+                    { id: "upi" as const, title: "UPI · scan once", detail: "Universal QR + a real 12-digit UTR. Ops verifies before dispatch.", badge: "recommended" },
+                    { id: "cod" as const, title: "Cash on delivery", detail: "Pay the rider at the drop point. The OTP still closes the order.", badge: "no UTR needed" },
+                  ].map((m) => {
+                    const on = method === m.id;
+                    return (
                       <button
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => qr?.upiId && navigator.clipboard?.writeText(qr.upiId).catch(() => {})}
+                        key={m.id}
+                        onClick={() => {
+                          setMethod(m.id);
+                          setError("");
+                        }}
+                        className={`rounded-xl border p-3 text-left transition ${
+                          on ? "border-[var(--color-brand)]/60 bg-[var(--color-brand)]/10" : "border-white/8 bg-white/3 hover:border-white/20"
+                        }`}
                       >
-                        Copy UPI ID
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[12px] font-semibold">{m.title}</p>
+                          <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border ${on ? "border-[var(--color-brand)]" : "border-white/25"}`}>
+                            {on && <span className="h-2 w-2 rounded-full bg-[var(--color-brand)]" />}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[10px] leading-relaxed text-[var(--color-soft)]">{m.detail}</p>
+                        <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.1em] text-[var(--color-brand2)]">{m.badge}</p>
                       </button>
+                    );
+                  })}
+                </div>
+
+                {method === "upi" ? (
+                  <div className="mt-4 grid gap-4 sm:grid-cols-[210px_1fr] sm:items-start">
+                    <div className="mx-auto w-full max-w-[210px]">
+                      <div className="rounded-2xl bg-white p-3">
+                        {qr?.dataUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={qr.dataUrl} alt={`Universal UPI QR for ${inr(quote.total)}`} className="h-auto w-full" />
+                        ) : (
+                          <div className="grid aspect-square place-items-center px-2 text-center text-[10px] leading-relaxed text-[#555]">
+                            {qr?.error ? "QR unavailable. Use the UPI ID instead." : "Rendering your QR…"}
+                          </div>
+                        )}
+                      </div>
+                      {!qr?.dataUrl && (
+                        <button onClick={() => setQrNonce((n) => n + 1)} className="btn btn-ghost btn-sm mt-2 w-full">
+                          Retry QR
+                        </button>
+                      )}
+                      <p className="mt-1.5 text-center text-[9px] text-[var(--color-faint)]">
+                        Ref {payRef} · {inr(quote.total)} · live QR
+                      </p>
                     </div>
-                    <ol className="mt-3 space-y-1.5 text-[11px] leading-relaxed text-[var(--color-soft)]">
-                      <li><b className="text-white">1.</b> Scan the QR with GPay, PhonePe, Paytm or any bank app.</li>
-                      <li><b className="text-white">2.</b> Pay exactly <b className="text-white">{inr(quote.total)}</b> to the payee above.</li>
-                      <li><b className="text-white">3.</b> Copy the UTR / reference and paste it below.</li>
-                    </ol>
+
+                    <div>
+                      <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-faint)]">Payee</p>
+                      <p className="text-[12.5px] font-semibold">{qr?.name || "Swiggy CampusCircle"}</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="mono rounded-lg border border-white/12 bg-white/4 px-2 py-1 text-[11px]">{qr?.upiId || "loading…"}</span>
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => qr?.upiId && navigator.clipboard?.writeText(qr.upiId).catch(() => {})}
+                        >
+                          Copy UPI ID
+                        </button>
+                        {qr?.link && (
+                          <a href={qr.link} className="btn btn-ghost btn-sm">
+                            Open UPI app
+                          </a>
+                        )}
+                      </div>
+                      <ol className="mt-3 space-y-1.5 text-[11px] leading-relaxed text-[var(--color-soft)]">
+                        <li><b className="text-white">1.</b> Scan the QR with GPay, PhonePe, Paytm or any bank app.</li>
+                        <li><b className="text-white">2.</b> Pay exactly <b className="text-white">{inr(quote.total)}</b> to the payee above.</li>
+                        <li><b className="text-white">3.</b> Copy the 12-digit UTR from the success screen and paste it below.</li>
+                      </ol>
+                      <div className="mt-3 rounded-xl border border-white/8 bg-white/3 p-3">
+                        <label htmlFor="utr" className="text-[9.5px] uppercase tracking-[0.12em] text-[var(--color-faint)]">
+                          UPI reference / UTR (12 digits, required)
+                        </label>
+                        <input
+                          id="utr"
+                          value={utr}
+                          onChange={(e) => setUtr(e.target.value.replace(/\D/g, "").slice(0, 12))}
+                          inputMode="numeric"
+                          placeholder="e.g. 412345678901"
+                          className="field mono mt-1 !py-2 !text-[12px] tracking-[0.08em]"
+                        />
+                        <p className={`mt-1 text-[9.5px] ${utr.length === 12 ? "text-[var(--color-mint)]" : "text-[var(--color-faint)]"}`}>
+                          {utr.length === 12 ? "✓ 12 digits — ready to submit for verification" : `${12 - utr.length} digits left · found under the payment in your UPI app`}
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="mt-4 rounded-xl border border-[var(--color-brand)]/30 bg-[var(--color-brand)]/8 p-4">
+                    <p className="text-[12.5px] font-semibold">Pay ₹{quote.total} in cash at the drop point</p>
+                    <ol className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-[var(--color-soft)]">
+                      <li><b className="text-white">1.</b> Place the order now — no UPI reference is needed.</li>
+                      <li><b className="text-white">2.</b> Track the rider and keep your 4-digit handover OTP ready.</li>
+                      <li><b className="text-white">3.</b> Hand the cash to the rider, then read the OTP. The order is marked paid on handover.</li>
+                    </ol>
+                    <p className="mt-2 text-[10px] text-[var(--color-faint)]">
+                      Please keep exact change. Unpaid cash orders cannot be closed by the rider.
+                    </p>
+                  </div>
+                )}
 
-                <div className="mt-4 rounded-xl border border-white/8 bg-white/3 p-3">
-                  <label htmlFor="utr" className="text-[9.5px] uppercase tracking-[0.12em] text-[var(--color-faint)]">
-                    UPI reference / UTR (optional, helps ops reconcile)
-                  </label>
-                  <input
-                    id="utr"
-                    value={utr}
-                    onChange={(e) => setUtr(e.target.value.replace(/[^\w]/g, "").slice(0, 24))}
-                    placeholder="e.g. 412345678901"
-                    className="field mono mt-1 !py-2 !text-[12px]"
-                  />
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <p className="max-w-[340px] text-[10px] leading-relaxed text-[var(--color-faint)]">
-                    Every payment lands in the operator&rsquo;s account. Students never pay each other.
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                  <p className="max-w-[360px] text-[10px] leading-relaxed text-[var(--color-faint)]">
+                    {method === "upi"
+                      ? "A UTR can be used once. Ops matches it against the campus account before the kitchen seals the run."
+                      : "Cash is collected by the rider at OTP handover; nothing is due before that."}
                   </p>
-                  <button className="btn btn-primary !px-5 !py-2.5" onClick={onPlace} disabled={busy || !email.includes("@")}>
-                    {busy ? "Placing…" : `I have paid ${inr(quote.total)}`}
+                  <button
+                    className="btn btn-primary !px-5 !py-2.5"
+                    onClick={onPlace}
+                    disabled={busy || !email.includes("@") || (method === "upi" && utr.length !== 12)}
+                  >
+                    {busy
+                      ? "Placing…"
+                      : method === "upi"
+                        ? `Place order · UTR ${utr.length === 12 ? "ready" : "required"}`
+                        : `Place order · pay ${inr(quote.total)} on delivery`}
                   </button>
                 </div>
                 {error && <p className="mt-2 text-[11px] text-[var(--color-rose)]">{error}</p>}
@@ -533,9 +632,16 @@ function Confirmation({ order, onTrack }: { order: PublicOrder; onTrack: () => v
         <div className="relative">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-[var(--color-mint)] text-[22px] text-[#04120c]">✓</span>
           <p className="eyebrow mt-3">The run is locked</p>
-          <h1 className="display mt-2 text-[clamp(1.6rem,4vw,2.2rem)]">Paid once. One kitchen run.</h1>
+          <h1 className="display mt-2 text-[clamp(1.6rem,4vw,2.2rem)]">
+            {order.payment.status === "cod" ? "Order placed. Pay on delivery." : "Order placed. Payment in check."}
+          </h1>
           <p className="mt-2 text-[12px] text-[var(--color-soft)]">
             Order <span className="mono font-semibold text-white">{order.code}</span> · {order.itemCount} items · arriving {clock(order.etaISO)}
+          </p>
+          <p className={`mx-auto mt-2 max-w-md rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${order.payment.status === "cod" ? "border-[var(--color-brand)]/35 bg-[var(--color-brand)]/10 text-[var(--color-brand2)]" : "border-[var(--color-amber)]/30 bg-[var(--color-amber)]/8 text-[var(--color-amber)]"}`}>
+            {order.payment.status === "cod"
+              ? `Cash on delivery · keep ${inr(order.total)} ready. The rider collects it when your OTP is verified.`
+              : `UPI reference ${order.payment.utr ?? order.payment.ref} submitted. Ops matches it to the campus account before the kitchen seals the run — the tracker shows when it is verified.`}
           </p>
 
           <div className="mx-auto mt-4 max-w-xs rounded-2xl border border-[var(--color-brand)]/40 bg-black/30 p-4">
@@ -546,7 +652,7 @@ function Confirmation({ order, onTrack }: { order: PublicOrder; onTrack: () => v
 
           <div className="mx-auto mt-3 grid max-w-md gap-2 sm:grid-cols-3">
             {[
-              { k: "Paid", v: inr(order.total) },
+              { k: order.payment.status === "cod" ? "Cash due" : "Amount", v: inr(order.total) },
               { k: "You saved", v: inr(order.saved) },
               { k: "Drop point", v: order.dropPointName.split("—")[0] },
             ].map((s) => (

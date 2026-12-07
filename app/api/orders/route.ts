@@ -53,7 +53,8 @@ interface Body {
   slotId?: string;
   coupon?: string | null;
   tip?: number;
-  paymentMethod?: string;
+  /** "upi" (universal QR + UTR) or "cod" (cash to the rider at handover). */
+  paymentMethod?: "upi" | "cod";
   /** UTR / reference the student copied from their UPI app. */
   paymentRef?: string;
   lines?: { restaurantId: string; itemId: string; qty: number }[];
@@ -117,6 +118,29 @@ export async function POST(req: Request) {
   const email = String(body.email || user.email || "").trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     return NextResponse.json({ error: "A valid email is needed for the receipt." }, { status: 400 });
+  }
+
+  // Payment is verified on the server. A browser can never declare itself paid:
+  // UPI needs a real 12-digit UTR that no other order has used, and cash is
+  // collected by the rider at handover. This closes the "keep yes ticked" hole.
+  const paymentMethod: "upi" | "cod" = body.paymentMethod === "cod" ? "cod" : "upi";
+  const rawUtr = String(body.paymentRef ?? "").replace(/\s+/g, "").trim();
+  let utr = "";
+  if (paymentMethod === "upi") {
+    if (!/^\d{12}$/.test(rawUtr)) {
+      return NextResponse.json(
+        { error: "Enter the 12-digit UTR from your UPI app after paying. It is printed under the payment in GPay, PhonePe, Paytm or your bank app.", code: "utr" },
+        { status: 400 }
+      );
+    }
+    const reused = readDB().orders.some((o) => o.payment?.utr === rawUtr && o.payment?.status !== "refunded");
+    if (reused) {
+      return NextResponse.json(
+        { error: "That UTR has already been used on another order. Check the payment and enter this order's own reference.", code: "utr-used" },
+        { status: 409 }
+      );
+    }
+    utr = rawUtr;
   }
 
   const maxPerItem = Math.max(1, Math.min(20, settings.maxPerItem || LIMITS.perItemQty));
@@ -200,13 +224,25 @@ export async function POST(req: Request) {
     saved: quote.saved,
     headcount,
     itemCount,
-    payment: {
-      method: body.paymentMethod === "card" ? "Campus card" : "UPI · universal QR",
-      status: "paid",
-      amount: quote.total,
-      at: now.toISOString(),
-      ref: String(body.paymentRef ?? "").trim().slice(0, 40) || `pay_${crypto.randomBytes(6).toString("hex")}`,
-    },
+    payment:
+      paymentMethod === "cod"
+        ? {
+            method: "Cash on delivery · pay the rider",
+            status: "cod",
+            amount: quote.total,
+            at: now.toISOString(),
+            ref: `cod_${crypto.randomBytes(5).toString("hex")}`,
+            verified: false,
+          }
+        : {
+            method: "UPI · universal QR",
+            status: "pending",
+            amount: quote.total,
+            at: now.toISOString(),
+            ref: utr,
+            utr,
+            verified: false,
+          },
     createdAt: now.toISOString(),
     etaISO: slot.arriveISO,
     rider,
@@ -246,9 +282,11 @@ export async function POST(req: Request) {
     total: quote.total,
     thisOrder: quote.total,
     saved: quote.saved,
+    paymentLabel: paymentMethod === "cod" ? "Cash due at handover" : "UPI reference (pending ops check)",
+    paymentRef: paymentMethod === "cod" ? "Cash on delivery" : utr,
     items: storedLines.map((l) => ({ name: l.name, qty: l.qty, price: l.price })),
   });
-  order.emailStatus = { ok: sent.ok, simulated: sent.simulated, to: email, error: sent.error };
+  order.emailStatus = { ok: sent.ok, simulated: sent.simulated, to: sent.to || email, error: sent.error };
 
   const written = await writeDBAsync((db) => {
     db.orders.unshift(order);

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useCircle } from "@/lib/store";
 import { inr } from "@/lib/format";
 import { DietDot } from "@/components/ui";
@@ -21,7 +22,10 @@ export function QtyStepper({
     <div className={`flex items-center overflow-hidden rounded-lg border border-[var(--color-brand)]/55 bg-[var(--color-brand)]/12 ${h}`}>
       <button
         aria-label="Decrease quantity"
-        onClick={() => onChange(qty - 1)}
+        onClick={(e) => {
+          e.stopPropagation();
+          onChange(qty - 1);
+        }}
         className="grid h-full w-7 place-items-center text-[13px] text-[var(--color-brand2)] transition hover:bg-[var(--color-brand)]/20"
       >
         −
@@ -29,13 +33,109 @@ export function QtyStepper({
       <span className="tabular w-5 text-center text-[11.5px] font-bold text-white">{qty}</span>
       <button
         aria-label="Increase quantity"
-        onClick={() => onChange(Math.min(max, qty + 1))}
+        onClick={(e) => {
+          e.stopPropagation();
+          onChange(Math.min(max, qty + 1));
+        }}
         disabled={qty >= max}
         className="grid h-full w-7 place-items-center text-[13px] text-[var(--color-brand2)] transition hover:bg-[var(--color-brand)]/20 disabled:opacity-30"
       >
         +
       </button>
     </div>
+  );
+}
+
+/**
+ * The ⋯ options menu that sits under the dish picture. Options are real:
+ * add to cart, save/remove favourite, open portions, copy a share link.
+ * Native <details> keeps it keyboard-accessible and closes on click-away.
+ */
+function DishMenu({
+  restaurantId,
+  restaurantName,
+  item,
+  onOpen,
+}: {
+  restaurantId: string;
+  restaurantName: string;
+  item: MenuItem;
+  onOpen?: () => void;
+}) {
+  const { add, favourites, toggleFav } = useCircle();
+  const [note, setNote] = useState("");
+  const key = `${restaurantId}::${item.id}`;
+  const saved = favourites.includes(key);
+
+  function close(e: React.MouseEvent) {
+    const details = (e.currentTarget as HTMLElement).closest("details");
+    if (details) details.open = false;
+  }
+
+  async function share(e: React.MouseEvent) {
+    e.stopPropagation();
+    const url = `${window.location.origin}/store/${restaurantId}?item=${item.id}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `${item.name} · ${restaurantName}`, text: item.desc, url });
+      } else {
+        await navigator.clipboard?.writeText(url);
+        setNote("Link copied");
+        window.setTimeout(() => setNote(""), 1600);
+      }
+    } catch {
+      setNote("Could not share");
+    }
+    const details = (e.currentTarget as HTMLElement).closest("details");
+    if (details) details.open = false;
+  }
+
+  return (
+    <details className="dish-menu" onClick={(e) => e.stopPropagation()}>
+      <summary aria-label={`More options for ${item.name}`} title="More options">
+        ⋯
+      </summary>
+      <div className="dish-menu-panel" role="menu">
+        <p className="dish-menu-head">{item.name}</p>
+        <button
+          role="menuitem"
+          onClick={(e) => {
+            e.stopPropagation();
+            add(restaurantId, item.id);
+            setNote("Added to cart");
+            close(e);
+          }}
+          disabled={item.soldOut}
+        >
+          <span>＋</span> {item.soldOut ? "Sold out" : "Add to cart"}
+        </button>
+        <button
+          role="menuitem"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleFav(restaurantId, item.id);
+            setNote(saved ? "Removed from favourites" : "Saved to favourites");
+            close(e);
+          }}
+        >
+          <span>{saved ? "★" : "☆"}</span> {saved ? "Remove favourite" : "Save favourite"}
+        </button>
+        <button
+          role="menuitem"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen?.();
+            close(e);
+          }}
+        >
+          <span>◉</span> Portions & prep time
+        </button>
+        <button role="menuitem" onClick={share}>
+          <span>↗</span> Copy share link
+        </button>
+        {note && <p className="dish-menu-note">{note}</p>}
+      </div>
+    </details>
   );
 }
 
@@ -76,11 +176,19 @@ export function DishCard({
 
   if (layout === "grid") {
     return (
-      <button
+      <div
+        role="button"
+        tabIndex={0}
         onClick={onOpen}
-        className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/8 bg-[#101117] text-left transition hover:-translate-y-0.5 hover:border-white/20"
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onOpen?.();
+          }
+        }}
+        className="group relative flex h-full cursor-pointer flex-col rounded-2xl border border-white/8 bg-[#101117] text-left transition hover:-translate-y-0.5 hover:border-white/20"
       >
-        <div className="relative aspect-[4/3] w-full overflow-hidden bg-white/4">
+        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-t-2xl bg-white/4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={item.image}
@@ -113,9 +221,10 @@ export function DishCard({
               <span className="tabular text-[10.5px] text-[var(--color-faint)] line-through">{inr(item.mrp)}</span>
             )}
             {item.rating && <span className="ml-auto text-[10px] font-semibold text-[var(--color-brand2)]">★ {item.rating}</span>}
+            <DishMenu restaurantId={restaurantId} restaurantName={restaurantName} item={item} onOpen={onOpen} />
           </div>
         </div>
-      </button>
+      </div>
     );
   }
 

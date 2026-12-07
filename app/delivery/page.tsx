@@ -488,7 +488,7 @@ export default function DeliveryApp() {
                 <div>
                   <p className="text-[12.5px] font-semibold">Your claimed run</p>
                   <p className="text-[10px] text-[var(--color-faint)]">
-                    {active.length} drops · {active[0]?.slotWindow ?? "live"} · {active[0]?.batch.size} orders
+                    {active.length} drop{active.length === 1 ? "" : "s"} · {active[0]?.slotWindow ?? "live"} · {active[0]?.batch.size} orders
                   </p>
                 </div>
                 <span className="pill pill-mint !text-[9px]">assigned to you</span>
@@ -505,7 +505,7 @@ export default function DeliveryApp() {
                           {o.userName} · {o.dropPointName.split("—")[0]}
                         </p>
                         <p className="text-[10px] text-[var(--color-faint)]">
-                          {o.itemCount} items · {o.code} · paid {inr(o.total)} ·{" "}
+                          {o.itemCount} items · {o.code} · {o.payment.status === "cod" ? "collect cash" : o.payment.status === "paid" ? "paid" : "UPI pending"} {inr(o.total)} ·{" "}
                           <span className="text-[var(--color-soft)]">
                             {metresLabel(o.riderDistanceKm)} · ~{o.riderEtaMins} min
                           </span>
@@ -633,7 +633,7 @@ export default function DeliveryApp() {
           <div className="panel p-4">
             <div className="flex items-center justify-between">
               <p className="text-[12px] font-semibold">This run&rsquo;s payout</p>
-              <span className="pill !text-[9px]">{active.length} drops</span>
+              <span className="pill !text-[9px]">{active.length} drop{active.length === 1 ? "" : "s"}</span>
             </div>
             <p className="tabular mt-2 text-[28px] font-bold leading-none">{inr(40 + active.length * 9)}</p>
             <p className="mt-1 text-[9.5px] text-[var(--color-faint)]">₹40 base + ₹9 per drop · credited on verified OTP</p>
@@ -648,7 +648,7 @@ export default function DeliveryApp() {
           </div>
 
           <Link href="/admin" className="btn btn-ghost w-full !py-2 text-[11px]">
-            God-mode admin →
+Admin control room →
           </Link>
         </div>
       </div>

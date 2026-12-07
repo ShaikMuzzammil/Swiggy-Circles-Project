@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useCircle } from "@/lib/store";
-import { CATEGORIES, COLLECTIONS, DROP_POINTS, RESTAURANTS, itemsForCollection, restaurantForCategory } from "@/lib/data";
+import { CATEGORIES, COLLECTIONS, DROP_POINTS, RESTAURANTS, categoryCounts, dishesForCategory, itemsForCollection, restaurantForCategory } from "@/lib/data";
 import { CollectionCard, RestaurantCard } from "@/components/RestaurantCard";
 import { DishCard } from "@/components/DishCard";
 import { DishSheet } from "@/components/DishSheet";
@@ -28,6 +28,42 @@ export default function StorePage() {
   const [sheet, setSheet] = useState<{ restaurantId: string; item: MenuItem } | null>(null);
 
   const bestsellers = useMemo(() => itemsForCollection("bestseller").slice(0, 8), []);
+  const counts = useMemo(() => categoryCounts(), []);
+
+  // The food-first view: tapping a category shows every matching dish at once,
+  // not just a filtered list of kitchens further down the page.
+  const dishResults = useMemo(() => {
+    if (!category) return [];
+    let list = dishesForCategory(category);
+    if (vegOnly) list = list.filter((i) => i.diet === "veg");
+    if (q.trim()) {
+      const needle = q.toLowerCase();
+      list = list.filter(
+        (i) =>
+          i.name.toLowerCase().includes(needle) ||
+          i.desc.toLowerCase().includes(needle) ||
+          i.restaurantName.toLowerCase().includes(needle)
+      );
+    }
+    const eta = (id: string) => RESTAURANTS.find((r) => r.id === id)?.batchEtaMins ?? 99;
+    switch (sort) {
+      case "rating":
+        return [...list].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+      case "price":
+        return [...list].sort((a, b) => a.price - b.price);
+      case "eta":
+        return [...list].sort((a, b) => eta(a.restaurantId) - eta(b.restaurantId));
+      default:
+        return [...list].sort((a, b) => Number(!!b.bestseller) - Number(!!a.bestseller));
+    }
+  }, [category, vegOnly, q, sort]);
+
+  function pickCategory(id: string | null) {
+    setCategory(id);
+    if (id) {
+      window.setTimeout(() => document.getElementById("category-dishes")?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
+    }
+  }
 
   const restaurants = useMemo(() => {
     let list = category ? restaurantForCategory(category) : [...RESTAURANTS];
@@ -174,7 +210,7 @@ export default function StorePage() {
       <section className="mt-6">
         <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
           <button
-            onClick={() => setCategory(null)}
+            onClick={() => pickCategory(null)}
             className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11.5px] font-medium transition ${
               category === null ? "border-[var(--color-brand)]/60 bg-[var(--color-brand)]/14 text-white" : "border-white/10 bg-white/3 text-[var(--color-soft)] hover:border-white/25"
             }`}
@@ -184,17 +220,73 @@ export default function StorePage() {
           {CATEGORIES.map((c) => (
             <button
               key={c.id}
-              onClick={() => setCategory(category === c.id ? null : c.id)}
+              onClick={() => pickCategory(category === c.id ? null : c.id)}
+              aria-pressed={category === c.id}
               className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11.5px] font-medium transition ${
                 category === c.id ? "border-[var(--color-brand)]/60 bg-[var(--color-brand)]/14 text-white" : "border-white/10 bg-white/3 text-[var(--color-soft)] hover:border-white/25"
               }`}
             >
               <span>{c.icon}</span>
               {c.label}
+              <span className={`tabular text-[9px] ${category === c.id ? "text-white/70" : "text-[var(--color-faint)]"}`}>{counts[c.id] ?? 0}</span>
             </button>
           ))}
         </div>
       </section>
+
+      {/* category results — actual dishes, immediately */}
+      {category && (
+        <section id="category-dishes" className="mt-6 scroll-mt-24">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-[19px] font-bold tracking-[-0.03em]">
+                <span>{CATEGORIES.find((c) => c.id === category)?.icon}</span>
+                {CATEGORIES.find((c) => c.id === category)?.label}
+                <span className="pill !py-0.5 !text-[9.5px]">{dishResults.length} dishes</span>
+              </h2>
+              <p className="text-[11px] text-[var(--color-faint)]">
+                {restaurants.length} kitchens · sorted by {SORTS.find((s) => s.id === sort)?.label.toLowerCase()}
+              </p>
+            </div>
+            <button onClick={() => pickCategory(null)} className="btn btn-ghost btn-sm">
+              Clear category ✕
+            </button>
+          </div>
+          {dishResults.length > 0 ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {dishResults.slice(0, 16).map((d) => (
+                <DishCard
+                  key={`${d.restaurantId}-${d.id}`}
+                  item={d}
+                  restaurantId={d.restaurantId}
+                  restaurantName={d.restaurantName}
+                  layout="grid"
+                  onOpen={() => setSheet({ restaurantId: d.restaurantId, item: d })}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="panel p-8 text-center">
+              <p className="text-[13px] font-semibold">No {CATEGORIES.find((c) => c.id === category)?.label.toLowerCase()} dishes match those filters.</p>
+              <p className="mt-1 text-[11.5px] text-[var(--color-soft)]">Clear the search or the veg filter, or browse all kitchens below.</p>
+              <button
+                onClick={() => {
+                  setQ("");
+                  setVegOnly(false);
+                }}
+                className="btn btn-ghost btn-sm mt-4"
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
+          {dishResults.length > 16 && (
+            <p className="mt-2 text-center text-[10.5px] text-[var(--color-faint)]">
+              Showing the first 16 of {dishResults.length} dishes · open a kitchen for its full menu.
+            </p>
+          )}
+        </section>
+      )}
 
       {/* collections */}
       <section className="mt-7">
@@ -247,7 +339,7 @@ export default function StorePage() {
               {category ? CATEGORIES.find((c) => c.id === category)?.label : "All kitchens"} near campus
             </h2>
             <p className="text-[11px] text-[var(--color-faint)]">
-              {restaurants.length} kitchens · menus cached through Swiggy MCP · batch ETAs shown
+              {restaurants.length} kitchens · {category ? `${dishesForCategory(category).length} matching dishes` : "menus cached through Swiggy MCP"} · batch ETAs shown
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">

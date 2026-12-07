@@ -149,12 +149,24 @@ export async function POST(req: Request) {
       orderId: order.id,
     });
 
+    let cashCollected = false;
     await writeDBAsync((d) => {
       const o = d.orders.find((x) => x.id === order.id);
       if (o) {
         o.deliveredAt = new Date().toISOString();
         o.manualStage = "DELIVERED";
-        o.payment = { ...o.payment, status: "paid" };
+        // Cash is only "paid" once the rider has it in hand. A UPI order stays
+        // pending until ops verify the UTR against the bank statement.
+        if (o.payment.status === "cod") {
+          o.payment = {
+            ...o.payment,
+            status: "paid",
+            verified: true,
+            collectedAt: new Date().toISOString(),
+            verifiedBy: partner.name,
+          };
+          cashCollected = true;
+        }
         o.deliveryMailSent = sent.ok;
       }
       const p = d.partners.find((x) => x.id === partner.id);
@@ -165,8 +177,18 @@ export async function POST(req: Request) {
         p.status = active ? "on_run" : "available";
       }
     });
+    if (cashCollected) {
+      await sendEmail("paid", order.email, {
+        name: order.userName,
+        orderId: order.id,
+        amount: order.total,
+        otp: order.handoverOtp,
+        window: order.slotWindow,
+        dropPoint: order.dropPointName,
+      });
+    }
     audit(partner.name, "otp-verified", `${order.id} · ₹${order.total}`, order.id);
-    return NextResponse.json({ ok: true, deliveredAt: new Date().toISOString() });
+    return NextResponse.json({ ok: true, deliveredAt: new Date().toISOString(), cashCollected });
   }
 
   return NextResponse.json({ error: "Unknown action." }, { status: 400 });

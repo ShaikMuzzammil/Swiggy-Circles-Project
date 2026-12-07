@@ -19,7 +19,7 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "deliverables", "Swiggy-Circles-Pitch-Deck.pptx")
+SRC = os.path.join(ROOT, "deliverables", "Swiggy-CampusCircle-Pitch-Deck.pptx")
 OUTDIR = os.path.join(ROOT, "deliverables", "deck-preview")
 FONTS = os.path.join(ROOT, "tools", "fonts")
 DPI = 144

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 from lxml import etree
+from PIL import Image
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
@@ -26,6 +27,7 @@ from pptx.util import Inches, Pt
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "deliverables", "Swiggy-CampusCircle-Pitch-Deck.pptx")
 FOOD = os.path.join(ROOT, "public", "food")
+SHOTS = os.path.join(ROOT, "deliverables", "app-shots")
 
 # ─── palette ────────────────────────────────────────────────────────────────
 BG = RGBColor(0x0B, 0x0C, 0x11)
@@ -159,6 +161,34 @@ def photo_cover(slide, path, x, y, w, h, border=LINE):
     pic.line.width = Pt(0.9)
 
 
+
+def shot(slide, name, x, y, w, h, border=LINE, focus="top"):
+    """Place a real app screenshot, cover-cropped into the frame."""
+    path = os.path.join(SHOTS, name)
+    if not os.path.exists(path):
+        rect(slide, x, y, w, h, PANEL, border, radius=0.03)
+        return None
+    iw, ih = Image.open(path).size
+    target, src = w / h, iw / ih
+    pic = slide.shapes.add_picture(path, Inches(x), Inches(y), Inches(w), Inches(h))
+    if src > target:
+        keep = target / src
+        crop = (1 - keep) / 2
+        pic.crop_left = pic.crop_right = crop
+    else:
+        keep = src / target
+        if focus == "top":
+            pic.crop_bottom = 1 - keep
+        elif focus == "bottom":
+            pic.crop_top = 1 - keep
+        else:
+            crop = (1 - keep) / 2
+            pic.crop_top = pic.crop_bottom = crop
+    pic.line.color.rgb = border
+    pic.line.width = Pt(0.9)
+    return pic
+
+
 def paint_bg(slide, fill=BG):
     """Paint the slide background. Without this a blank layout stays white and
     every light-on-dark label disappears in PowerPoint and Google Slides."""
@@ -233,15 +263,15 @@ def slide_insight(prs):
     text(s, M + 0.22, 5.33, 5.9, 0.2, "2ND-YEAR STUDENT · BLOCK A · 14 HOSTEL INTERVIEWS", 6.8, FAINT, SANS, track=100)
 
     facts = [
-        ("₹59", "door delivery fee\non a ₹178 solo meal"),
-        ("9–14 km", "rider trip for\none student"),
-        ("8 orders", "one kitchen pass,\none rider instead"),
+        ("₹59", "door fee on\na ₹178 meal"),
+        ("9–14 km", "one rider trip,\none student"),
+        ("8 orders", "one pass,\none rider"),
     ]
     x = M
     for val, label in facts:
-        text(s, x, 5.92, 1.35, 0.36, val, 17, AMBER, SANS, True)
-        text(s, x + 1.3, 5.96, 0.95, 0.5, label, 7.4, SOFT, SANS, line=1.15)
-        x += 2.2
+        text(s, x, 5.92, 1.0, 0.36, val, 17, AMBER, SANS, True)
+        text(s, x + 1.04, 5.96, 1.12, 0.5, label, 7.0, SOFT, SANS, line=1.15)
+        x += 2.25
 
     rect(s, M, 6.6, 6.55, 0.34, RGBColor(0x1E, 0x13, 0x07), RGBColor(0x4A, 0x2C, 0x0C), radius=0.35)
     text(s, M + 0.16, 6.68, 6.2, 0.2,
@@ -277,7 +307,7 @@ def slide_solution(prs):
     cards = [
         ("01", "PERSONAL CART", "Your account, your dishes, your caps. No floor list, no member directory, no exposure.", "72 DISHES · 12 KITCHENS", ORANGE),
         ("02", "TIME WINDOW", "Cut-off, dispatch, arrival. The cart seals 15 minutes before dispatch; late joins pay ₹25.", "3 RUNS / DAY · SERVER-VALIDATED", AMBER),
-        ("03", "DIRECT PAYMENT", "One UPI or card authorisation per order. The server prices the basket; the browser cannot.", "1 ORDER · 1 PAYER · 0 DUES", MINT),
+        ("03", "DIRECT PAYMENT", "A real UPI QR plus a 12-digit UTR verified by ops — or cash collected at the door. The browser cannot mark itself paid.", "1 ORDER · 1 PAYER · 0 DUES", MINT),
         ("04", "OTP HANDOVER", "Only the claimed rider, only with the 4 digits on the student's tracker, closes the order.", "4-DIGIT OTP · GPS · CHAT", VIOLET),
     ]
     x = M
@@ -310,23 +340,11 @@ def slide_solution(prs):
         rect(s, M + 3.2, y + 0.04, 2.45 * frac, 0.09, col, None, radius=0.5)
         y += 0.34
 
-    # three apps
-    rect(s, 8.4, 4.76, 4.31, 2.1, RGBColor(0x14, 0x12, 0x20), RGBColor(0x30, 0x2A, 0x4A), radius=0.04)
-    text(s, 8.6, 4.9, 3.9, 0.2, "THREE APPS, ONE BACKEND", 8.2, VIOLET, SANS, True, track=100)
-    apps = [
-        ("Customer", "menu · cart · checkout · track · OTP"),
-        ("Partner", "claim a run · GPS · stages · chat · OTP"),
-        ("Admin", "orders · fleet · messages · rules · outbox"),
-    ]
-    y = 5.2
-    for name, desc in apps:
-        text(s, 8.6, y, 1.0, 0.2, name, 8.4, WHITE, SANS, True)
-        text(s, 9.5, y, 3.0, 0.2, desc, 7.6, SOFT, SANS)
-        y += 0.32
-    text(s, 8.6, 6.3, 3.9, 0.45,
-         "Same session-gated API, same SSE stream, same pricing engine. The rider and\n"
-         "ops surfaces never show student PII in the public feed.",
-         7.2, FAINT, SANS, line=1.3)
+    # real checkout screenshot — payment is the trust moment
+    shot(s, "checkout-v4-qr.png", 8.4, 4.76, 4.31, 2.1, RGBColor(0x4A, 0x34, 0x10), focus="middle")
+    rect(s, 8.4, 6.42, 4.31, 0.44, BG, None, radius=0, alpha=82)
+    text(s, 8.55, 6.55, 4.0, 0.22, "REAL CHECKOUT · QR + UTR OR CASH ON DELIVERY",
+         6.4, RGBColor(0xFF, 0xD9, 0xB8), SANS, True, track=50)
 
     notes(s, "The product is four moves, all visible in the prototype. One: a personal cart — your account, your " \
              "dishes, hard caps. There is deliberately no member list, no floor directory, no shared bill; those were " \
@@ -345,69 +363,59 @@ def slide_journey(prs):
     s = prs.slides.add_slide(prs.slide_layouts[6])
     chrome(s, 3, "Working prototype")
 
-    text(s, M, 0.95, 8.0, 1.3, "Three apps. One run.\nAll of it clickable.", 31, WHITE, SERIF, line=1.0)
-    text(s, 9.1, 1.0, 3.6, 0.9,
-         "A judge can place an order, claim the run as a rider, close it with an OTP, and audit it from admin.",
-         9.2, SOFT, SANS, line=1.4)
+    text(s, M, 0.94, 7.8, 0.5, "Three apps. One live run.", 27, WHITE, SERIF, line=1.0)
+    text(s, 8.35, 0.98, 4.35, 0.95,
+         "These are screenshots of the running build — a student scans a real UPI QR, a rider claims the whole run, and an OTP updates all three apps at once.",
+         8.8, SOFT, SANS, line=1.38)
 
-    apps = [
-        ("CUSTOMER", "Student app", ORANGE,
-         ["Menu: 12 kitchens, 72 dishes", "Live cut-off clock + late fee", "Direct UPI/card checkout", "Live map, km/ETA, chat, OTP"]),
-        ("PARTNER", "Rider app", MINT,
-         ["Phone + PIN sign-in", "Open-run pool; atomic claim", "GPS, notify, stage, OTP", "Per-order chat + earnings"]),
-        ("ADMIN", "God mode", VIOLET,
-         ["Password-gated control room", "Order categories: unclaimed to OTP", "Fleet, messages, Gmail outbox", "Audit log, AI analyst, exports"]),
+    # customer — big visual anchor
+    pill(s, M, 1.52, 1.9, "CUSTOMER APP · LIVE", ORANGE, RGBColor(0x22, 0x15, 0x06), RGBColor(0x4A, 0x2C, 0x0C))
+    text(s, M + 2.0, 1.54, 4.4, 0.22, "Category > dishes > cart", 9.4, WHITE, SANS, True)
+    rect(s, M, 1.86, 6.56, 3.35, PANEL, LINE, radius=0.03)
+    shot(s, "store-category-v3.png", M + 0.07, 1.93, 6.42, 3.21, RGBColor(0x3A, 0x2A, 0x18))
+    rect(s, M, 1.86, 6.56, 0.055, ORANGE, None, radius=0)
+
+    # partner
+    pill(s, 7.42, 1.52, 1.7, "PARTNER APP", MINT, RGBColor(0x10, 0x1F, 0x1B), RGBColor(0x27, 0x4A, 0x3E))
+    text(s, 9.24, 1.54, 3.4, 0.22, "Claim run · GPS · OTP", 9.2, WHITE, SANS, True)
+    shot(s, "delivery-v3.png", 7.42, 1.86, 5.3, 1.58, RGBColor(0x27, 0x4A, 0x3E))
+    rect(s, 7.42, 1.86, 5.3, 0.05, MINT, None, radius=0)
+
+    # admin
+    pill(s, 7.42, 3.6, 1.35, "ADMIN", VIOLET, RGBColor(0x17, 0x14, 0x28), RGBColor(0x3B, 0x32, 0x5E))
+    text(s, 8.9, 3.62, 3.8, 0.22, "Payment ledger · verify UTR", 9.2, WHITE, SANS, True)
+    shot(s, "admin-transactions-v3.png", 7.42, 3.9, 5.3, 1.52, RGBColor(0x3B, 0x32, 0x5E), focus="middle")
+    rect(s, 7.42, 3.9, 5.3, 0.05, VIOLET, None, radius=0)
+
+    # one payment, visible everywhere
+    rect(s, M, 5.52, 12.1, 1.42, PANEL2, LINE, radius=0.04)
+    text(s, M + 0.2, 5.64, 3.2, 0.2, "ONE ORDER, FIVE LIVE HANDOFFS", 7.6, AMBER, SANS, True, track=100)
+    steps = [
+        ("SCAN", "UPI QR\nwith order ref", ORANGE),
+        ("PROVE", "12-digit UTR\nops verifies", AMBER),
+        ("CLAIM", "rider takes\nthe whole run", MINT),
+        ("MOVE", "GPS + stage\nin real time", VIOLET),
+        ("CLOSE", "OTP closes\nall 3 apps", ROSE),
     ]
-    x = M
-    for tag, name, col, rows in apps:
-        rect(s, x, 2.22, 3.95, 3.22, PANEL, LINE, radius=0.04)
-        rect(s, x, 2.22, 3.95, 0.06, col, None, radius=0)
-        text(s, x + 0.2, 2.42, 3.4, 0.2, tag, 7.4, col, SANS, True, track=120)
-        text(s, x + 0.2, 2.64, 3.4, 0.3, name, 13, WHITE, SERIF)
-        y = 3.06
-        for row in rows:
-            oval(s, x + 0.22, y + 0.07, 0.07, col)
-            text(s, x + 0.4, y, 3.3, 0.22, row, 8.2, SOFT, SANS)
-            y += 0.32
-        text(s, x + 0.2, 4.92, 3.5, 0.32, "LIVE · SQLITE · GMAIL · GEMINI", 6.1, FAINT, SANS, True, track=50)
-        x += 4.06
+    x = M + 0.22
+    for i, (tag, detail, col) in enumerate(steps):
+        oval(s, x, 5.98, 0.18, col)
+        text(s, x + 0.27, 5.92, 1.15, 0.2, tag, 7.8, WHITE, SANS, True, track=60)
+        text(s, x + 0.27, 6.14, 1.62, 0.42, detail, 7.2, SOFT, SANS, line=1.22)
+        if i < len(steps) - 1:
+            text(s, x + 1.92, 5.95, 0.3, 0.2, ">", 10, RGBColor(0x4A, 0x4B, 0x5A), SANS, True)
+        x += 2.3
 
-    # run timeline
-    rect(s, M, 5.64, 8.0, 1.24, PANEL2, LINE, radius=0.04)
-    text(s, M + 0.2, 5.76, 4.8, 0.2, "ONE RUN, THREE TIMES THAT MATTER", 7.6, AMBER, SANS, True, track=100)
-    timeline = [
-        ("CUT-OFF", "−15 min", "Cart seals. Late fee ₹25 starts.", AMBER),
-        ("DISPATCH", "0 min", "Rider leaves. Run closes.", ORANGE),
-        ("ARRIVAL", "+22 min", "Counter handover. OTP closes it.", MINT),
-    ]
-    x = M + 0.24
-    for tag, when, desc, col in timeline:
-        oval(s, x, 6.18, 0.16, col)
-        text(s, x + 0.24, 6.12, 2.4, 0.2, tag, 7.6, WHITE, SANS, True, track=60)
-        text(s, x + 0.24, 6.32, 2.4, 0.2, when, 7.2, col, MONO, True)
-        text(s, x + 0.24, 6.52, 2.35, 0.22, desc, 6.8, FAINT, SANS)
-        x += 2.58
-
-    # OTP card
-    rect(s, 8.82, 5.64, 3.89, 1.24, RGBColor(0x10, 0x1F, 0x1B), RGBColor(0x27, 0x4A, 0x3E), radius=0.04)
-    text(s, 9.0, 5.76, 3.5, 0.2, "HANDOVER PROOF", 7.4, MINT, SANS, True, track=100)
-    text(s, 9.0, 5.98, 1.2, 0.4, "4 8 2 1", 22, AMBER, MONO, True, track=140)
-    text(s, 10.35, 6.0, 2.2, 0.4, "Rider enters these four\n digits; wrong OTP rejected.", 7.2, SOFT, SANS, line=1.3)
-    text(s, 9.0, 6.52, 3.5, 0.22, "Owner + claimed rider only · no public visibility", 6.4, FAINT, SANS)
-
-    notes(s, "This is the built product, not a mock. The customer app has the catalogue, the timed run picker, a " \
-             "personal cart, a server-priced checkout with the late fee broken out, and a tracker with the rider's " \
-             "live position, a chat thread and the handover OTP. The partner app is a separate surface with a phone " \
-             "and PIN sign-in. A rider sees the aggregate open pool, taps once to claim a whole run, and that run " \
-             "disappears for every other partner — the claim is atomic on the server. They can share GPS, advance " \
-             "their own orders, message each student and type the OTP at the counter. The admin console is a " \
-             "password-gated control room: every order, the fleet, every message, the email outbox, customer " \
-             "accounts, the late fee, the pause switch and CSV exports. Every action is a row in a real Neon " \
-             "Postgres database, every receipt and rider alert is a real Gmail send copied to the operator, and the " \
-             "copilot, rider assistant and admin analyst all run on Gemini with verified numbers. Accounts are " \
-             "email-and-password with a salted scrypt hash, sessions are database rows so another browser works, and " \
-             "a forgotten password is reset by a single-use emailed link. One backend, one pricing engine, one SSE " \
-             "stream — an OTP typed by the rider appears in the student's tracker within a second.")
+    notes(s, "This slide is the product, not a mock. Every panel is a screenshot of the running build. The customer " \
+             "app browses categories that show actual dishes, builds a personal cart, and pays by scanning a real NPCI " \
+             "UPI QR that carries the order reference. The browser cannot mark itself paid: the order needs a 12-digit " \
+             "UTR, stored once and verified by ops in the admin ledger, or the student chooses cash on delivery and the " \
+             "rider collects at handover. On the partner side a rider signs in with a phone and PIN, claims a whole run " \
+             "atomically — it disappears for every other rider — shares GPS, advances stages and types the student's OTP. " \
+             "The admin console is the control room: every order, every rider, every customer and every transaction, with " \
+             "a payment ledger that can verify a UTR, mark cash collected or refund. The moment the OTP is verified, the " \
+             "customer tracker, the rider app and the admin console all show the same delivered state, and the receipt " \
+             "is emailed. Demo campus addresses are delivered to the operator's universal inbox so no demo mail bounces.")
 
 
 # ─── slide 4 · business impact ──────────────────────────────────────────────

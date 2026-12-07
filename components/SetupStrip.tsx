@@ -29,6 +29,9 @@ export function SetupStrip() {
   if (!health || health.ok) return null;
   const missing = health.config?.missing ?? [];
   if (missing.length === 0) return null;
+  const needsEmail = missing.some((k) => k.startsWith("EMAIL"));
+  const needsAI = missing.some((k) => k.includes("GEMINI") || k.includes("GOOGLE") || k.includes("AI_"));
+  const affected = [needsEmail ? "email" : null, needsAI ? "the AI analyst" : null].filter(Boolean).join(" and ");
 
   return (
     <Link
@@ -36,7 +39,8 @@ export function SetupStrip() {
       className="block border-b border-amber-400/25 bg-amber-400/10 px-4 py-1.5 text-center text-[11px] text-amber-200 transition hover:bg-amber-400/15"
     >
       <span className="font-semibold">Setup needed:</span>{" "}
-      <span className="mono">{missing.join(" · ")}</span> — email and AI stay off until these are set.{" "}
+      <span className="mono">{missing.join(" · ")}</span>
+      {affected ? ` — ${affected} stays off until ${missing.length > 1 ? "these are" : "this is"} set.` : " — set this to unlock the remaining integration."}{" "}
       <span className="underline">Open the step-by-step guide →</span>
     </Link>
   );

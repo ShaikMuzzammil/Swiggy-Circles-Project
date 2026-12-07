@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin";
-import { dbReady, readDB, writeDBAsync } from "@/lib/db";
+import { audit, dbReady, readDB, writeDBAsync } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { publicOrder, STAGES } from "@/lib/orders";
 import type { OrderStage } from "@/lib/types";
@@ -66,6 +66,37 @@ export async function PATCH(req: Request) {
       if (p) p.status = "on_run";
     });
     return NextResponse.json({ ok: true, partner: partner.name });
+  }
+
+  if (action === "verifyPayment" || action === "refund" || action === "markCollected") {
+    if (action === "verifyPayment" && !before.payment?.utr) {
+      return NextResponse.json({ error: "This order has no UTR to verify. Use mark collected only for cash." }, { status: 400 });
+    }
+    const next =
+      action === "refund" ? "refunded" : "paid";
+    await writeDBAsync((d) => {
+      const o = d.orders.find((x) => x.id === id);
+      if (!o) return;
+      o.payment = {
+        ...o.payment,
+        status: next,
+        verified: next === "paid",
+        collectedAt: next === "paid" ? new Date().toISOString() : o.payment.collectedAt,
+        verifiedBy: next === "paid" ? "admin" : undefined,
+      };
+    });
+    if (next === "paid") {
+      await sendEmail("paid", before.email, {
+        name: before.userName,
+        orderId: before.id,
+        amount: before.total,
+        otp: before.handoverOtp,
+        window: before.slotWindow,
+        dropPoint: before.dropPointName,
+      });
+    }
+    audit("admin", action, `${id} · ${next}`, id);
+    return NextResponse.json({ ok: true, status: next });
   }
 
   if (action === "resend") {

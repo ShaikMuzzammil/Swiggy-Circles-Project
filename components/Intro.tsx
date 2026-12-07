@@ -40,13 +40,21 @@ export function Intro() {
       <div className="intro-glow" />
       <div className="intro-grid" />
       <div className="intro-inner">
+        <div className="intro-plate" aria-hidden="true">
+          <span className="intro-dish d1">🍛</span>
+          <span className="intro-dish d2">🍔</span>
+          <span className="intro-dish d3">🥟</span>
+          <span className="intro-dish d4">☕</span>
+          <span className="intro-steam" />
+          <span className="intro-rider">🛵</span>
+        </div>
         <p className="intro-kicker">Smart Campus Group Food Delivery Platform</p>
         <p className="intro-name">
           Swiggy <span>CampusCircle</span>
         </p>
         <div className="intro-rule" />
-        <p className="intro-tagline">One Kitchen Run Instead of Thirty Rider Trips.</p>
-        <p className="intro-foot">Chennai · timed campus runs · one rider, one counter</p>
+        <p className="intro-tagline">Hot food. One run. One rider.</p>
+        <p className="intro-foot">Chennai · 12 kitchens · 72 dishes · timed campus runs</p>
       </div>
       <div className="intro-bar">
         <span />

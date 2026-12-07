@@ -28,6 +28,9 @@ export async function GET() {
 
   const gmv = orders.reduce((s, o) => s + o.total, 0);
   const paid = orders.filter((o) => o.payment.status === "paid").reduce((s, o) => s + o.total, 0);
+  const pendingPay = orders.filter((o) => o.payment.status === "pending").reduce((s, o) => s + o.total, 0);
+  const codPay = orders.filter((o) => o.payment.status === "cod").reduce((s, o) => s + o.total, 0);
+  const refunded = orders.filter((o) => o.payment.status === "refunded").reduce((s, o) => s + o.total, 0);
   const lateFees = orders.reduce((s, o) => s + o.lateFee, 0);
   const realMail = db.mail.filter((m) => !m.simulated && m.ok).length;
   const failedMail = db.mail.filter((m) => !m.ok).length;
@@ -73,6 +76,11 @@ export async function GET() {
       cancelled: orders.filter((o) => o.cancelledAt).length,
       gmv: Math.round(gmv),
       paid: Math.round(paid),
+      pendingPayments: Math.round(pendingPay),
+      cashDue: Math.round(codPay),
+      refunded: Math.round(refunded),
+      pendingCount: orders.filter((o) => o.payment.status === "pending").length,
+      cashCount: orders.filter((o) => o.payment.status === "cod").length,
       lateFees: Math.round(lateFees),
       batches: new Set(orders.filter((o) => o.stage !== "DELIVERED" && !o.cancelledAt).map((o) => o.slotId)).size,
       users: users.length,

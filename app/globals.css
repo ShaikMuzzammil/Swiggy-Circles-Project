@@ -750,3 +750,153 @@ select.field option {
     animation: none !important;
   }
 }
+
+/* ── working ⋯ card menus (below every picture) ───────────────────────────── */
+.dish-menu {
+  position: relative;
+  display: inline-block;
+  margin-left: auto;
+  flex: none;
+}
+.dish-menu > summary {
+  list-style: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #a9a7b4;
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: 1px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.dish-menu > summary::-webkit-details-marker { display: none; }
+.dish-menu > summary:hover,
+.dish-menu[open] > summary {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+.dish-menu-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 7px);
+  z-index: 70;
+  width: 216px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #14151c;
+  box-shadow: 0 24px 48px -18px rgba(0, 0, 0, 0.95);
+  text-align: left;
+}
+.dish-menu-head {
+  margin: 0 4px 5px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #f7f5f2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dish-menu-panel button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
+  color: #c9c7d2;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.dish-menu-panel button:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.dish-menu-panel button:disabled { opacity: 0.4; cursor: default; }
+.dish-menu-panel button span { width: 14px; text-align: center; color: #ff8a2b; }
+.dish-menu-note {
+  margin: 4px 4px 2px;
+  font-size: 9.5px;
+  color: #46e0a1;
+}
+
+/* ── intro v3 · food-first plate animation ────────────────────────────────── */
+.intro-plate {
+  position: relative;
+  width: 196px;
+  height: 96px;
+  margin-bottom: 16px;
+  animation: introFadeIn 0.5s ease both;
+}
+.intro-dish {
+  position: absolute;
+  bottom: 14px;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  font-size: 27px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 36px -18px rgba(0, 0, 0, 0.9);
+  animation: introDish 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.intro-dish.d1 { left: 0; transform: rotate(-7deg); animation-delay: 0.08s; }
+.intro-dish.d2 { left: 48px; bottom: 30px; transform: rotate(3deg); animation-delay: 0.16s; }
+.intro-dish.d3 { left: 96px; transform: rotate(-4deg); animation-delay: 0.24s; }
+.intro-dish.d4 { left: 144px; bottom: 28px; transform: rotate(6deg); animation-delay: 0.32s; }
+.intro-steam {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 40px;
+  height: 26px;
+  margin-left: -20px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.18), transparent 70%);
+  filter: blur(3px);
+  animation: introSteam 2s ease-in-out infinite;
+}
+.intro-rider {
+  position: absolute;
+  left: -14px;
+  bottom: 0;
+  font-size: 17px;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.7));
+  animation: introRider 2.2s 0.35s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes introDish {
+  from { opacity: 0; transform: translateY(16px) scale(0.86); }
+  to { opacity: 1; }
+}
+@keyframes introSteam {
+  0%, 100% { opacity: 0.35; transform: translateY(0) scaleX(1); }
+  50% { opacity: 0.75; transform: translateY(-8px) scaleX(1.15); }
+}
+@keyframes introRider {
+  from { opacity: 0; transform: translateX(-30px); }
+  25% { opacity: 1; }
+  to { opacity: 0; transform: translateX(214px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro-plate, .intro-dish, .intro-steam, .intro-rider { animation: none !important; }
+  .intro-rider { opacity: 0; }
+}
+
+/* The custom .btn display beats Tailwind's lg:hidden, so the mobile menu
+   button gets its own rule and disappears when the desktop nav appears. */
+.nav-burger { display: inline-flex; }
+@media (min-width: 1024px) {
+  .nav-burger { display: none !important; }
+}

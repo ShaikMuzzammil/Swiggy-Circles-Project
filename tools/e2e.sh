@@ -9,6 +9,7 @@ ok() { echo "  ✓ $1"; pass=$((pass+1)); }
 no() { echo "  ✗ $1"; fail=$((fail+1)); }
 code() { tail -n 1 "$1"; }
 
+UTR=$(date +%s%N | cut -c1-12)
 EMAIL="student$(date +%s)@campus.edu"
 PW="oldpass123"
 NEWPW="newpass456"
@@ -77,7 +78,7 @@ S=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth" -H 'content-
 
 echo "== 10. place an order and read it back =="
 S=$(curl -s -b "$J/d.txt" -o "$J/o.body" -w '%{http_code}' -X POST "$BASE/api/orders" -H 'content-type: application/json' \
-  -d '{"email":"'$EMAIL'","mode":"hub","dropPointId":"gate2","slotId":"now","paymentMethod":"UPI","lines":[{"restaurantId":"r1","itemId":"r1m1","qty":1}]}')
+  -d '{"email":"'$EMAIL'","mode":"hub","dropPointId":"gate2","slotId":"now","paymentMethod":"upi","paymentRef":"'$UTR'","lines":[{"restaurantId":"r1","itemId":"r1m1","qty":1}]}')
 [ "$S" = "200" ] || [ "$S" = "201" ] && ok "order placed ($S)" || { no "order $S: $(head -c 300 "$J/o.body")"; }
 OID=$(node -e 'try{const j=require("fs").readFileSync("/tmp/e2ejars/o.body","utf8");const o=JSON.parse(j);console.log(o.order?.id||"")}catch(e){console.log("")}')
 [ -n "$OID" ] && ok "order id $OID" || no "no order id"

@@ -101,7 +101,7 @@ export function configStatus() {
     },
     {
       key: "ADMIN_PASSWORD",
-      label: "God-mode admin password",
+      label: "Admin console password",
       group: "apps",
       powers: "The only way into /admin — orders, fleet, messages, settings, email",
       set: has("ADMIN_PASSWORD"),

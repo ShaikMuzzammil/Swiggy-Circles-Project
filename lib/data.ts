@@ -489,6 +489,27 @@ export function restaurantForCategory(categoryId: string) {
   return RESTAURANTS.filter((r) => r.categories.includes(categoryId));
 }
 
+/**
+ * Every dish that belongs to a browse category. The storefront uses this to
+ * show real food the moment a chip is tapped — not just a filtered kitchen
+ * list. Falls back to an item-name/tag match so a category can never be empty.
+ */
+export function dishesForCategory(categoryId: string) {
+  const kitchens = new Set(restaurantForCategory(categoryId).map((r) => r.id));
+  const all = allMenuItems();
+  const direct = all.filter((i) => kitchens.has(i.restaurantId));
+  if (direct.length > 0) return direct;
+  const label = (CATEGORIES.find((c) => c.id === categoryId)?.label ?? categoryId).toLowerCase();
+  return all.filter((i) =>
+    `${i.name} ${i.desc} ${i.tags?.join(" ") ?? ""}`.toLowerCase().includes(label)
+  );
+}
+
+/** Count per browse chip, so the storefront can label the categories honestly. */
+export function categoryCounts() {
+  return Object.fromEntries(CATEGORIES.map((c) => [c.id, dishesForCategory(c.id).length]));
+}
+
 /** Every dish that belongs in a collection rail. */
 export function itemsForCollection(kind: Collection["kind"]) {
   const all = allMenuItems();

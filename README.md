@@ -15,7 +15,7 @@ An independent student entry for **Swiggy Food for Thought 2.0** — three worki
 | --- | --- | --- | --- |
 | **Customer** | `/` | Students | 12 kitchens, 72 dishes, a personal cart, timed campus runs, one direct payment, live map with distance + ETA, chat, handover OTP, receipts |
 | **Partner** | `/delivery` | Riders | Separate sign-in, atomic run claiming, GPS sharing, stage updates, per-drop distance/ETA, student notifications, OTP handover, earnings, AI assistant |
-| **God-mode admin** | `/admin` | Campus ops | Password-gated: every order by category, assign/advance/cancel, fleet, messages, outbox, customers, pricing rules, pause switch, audit log, AI analyst, setup checklist, exports |
+| **Admin console** | `/admin` | Campus ops | Password-gated: every order by category, assign/advance/cancel, fleet, messages, outbox, customers, pricing rules, pause switch, audit log, AI analyst, setup checklist, exports |
 
 All three read and write the **same Neon Postgres database**, so an OTP typed in the partner app appears in the customer tracker within a second, an account created on a phone signs in on a laptop, and every action lands in the admin audit table.
 
@@ -30,7 +30,7 @@ All three read and write the **same Neon Postgres database**, so an OTP typed in
 - **AI** — Google Gemini in all three apps: the customer copilot, the rider assistant and the admin operations analyst. Prices and counts are always sent as verified context; the model never invents a number.
 - **Real-time** — Server-Sent Events per screen. SSE scopes are enforced server-side: own orders, one order + token, partner's claimed run, or admin.
 - **OTP handover** — a 4-digit code generated on the server the moment an order is placed, emailed to the student and shown in their tracker. Only the assigned rider can type it, and only a correct code closes the drop.
-- **Payments** — one **universal UPI QR** at checkout, generated from `settings.upiId` (editable in `/admin → Settings`). The QR encodes the exact amount and an order note, so any UPI app can pay it, and the UTR is stored on the order for reconciliation. Students never pay each other.
+- **Payments** — one **universal UPI QR** at checkout, generated from `settings.upiId` (editable in `/admin → Settings`). The QR encodes the exact amount and an order reference, so any UPI app can pay it. The order stays **payment pending** until ops verify the 12-digit UTR in `/admin → Transactions`; cash on delivery is collected by the rider at OTP handover. Students never pay each other, and the browser cannot mark itself paid.
 - **Partner accounts** — any rider can create an account (name, phone, zone, PIN) on `/delivery`; the three demo riders still work. `DELIVERY_PIN` always works as the fleet PIN, even when it is changed in the host dashboard after the partners were seeded.
 - **Live location** — the rider app streams GPS (or a simulated fallback); the customer sees straight-line distance, ETA and the route on the map.
 - **Atomic claiming** — the check and assignment happen in one transaction; a claimed run disappears for every other partner.
@@ -158,7 +158,7 @@ npm run typecheck  # tsc --noEmit
 
 ## Known limitations
 
-- The UPI QR is a real NPCI deep link to the operator's UPI ID, but the prototype records the payment as simulated and does not verify it with a bank or PSP. Swiggy MCP is simulated; no live merchant credentials are used.
+- The UPI QR is a real NPCI deep link to the operator's UPI ID. The prototype does not call a bank/PSP API: a UPI order stays pending until an operator verifies its 12-digit UTR in the admin ledger, and COD becomes paid only when the rider collects cash and verifies the OTP. Swiggy MCP is simulated; no live merchant credentials are used.
 - Email and AI need the keys above — they are intentionally not simulated.
 - GPS depends on browser permission; the rider app falls back to simulated pings.
 - The store is written for one app instance. Postgres keeps the data safe across redeploys; horizontally scaling to several instances would need row-level advisory locking around the batched commit.
